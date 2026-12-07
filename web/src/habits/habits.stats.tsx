@@ -1,6 +1,6 @@
 import { Signal, ReadonlySignal, useComputed } from "@preact/signals";
 
-import { formattingDateObj } from "../utils";
+import { formattingDateObj, habitDateKey } from "../utils";
 
 import { HabitWithDoneDates } from "./types";
 
@@ -48,24 +48,10 @@ export const SummaryStats = ({
       const habit = shownHabits[i].habit;
       // Sometimes when a habit frequency is more than 1, it's possible the
       // done_date being checked in earlier than the createAt of a habit
-      let createdAt: Date;
-
-      // SQLite store the date in UTC
-      const habitCreatedAt = habit.created_at.slice(0, 10);
-      // done_dates is an object with the shape { "YYYY-MM-DD": habit },
-      // so this operation is done with the assumption that the earliest
-      // done_date inside done_dates is positioned at the start of the object.
-      // That is the case when we insert to it when checking in a habit
-      const firstCheckIn = Object.keys(shownHabits[i].done_dates)[0];
-
-      // If habitCreatedAt ealier than the firstCheckIn
-      if (habitCreatedAt < firstCheckIn) {
-        createdAt = new Date(`${habitCreatedAt}T00:00:00`);
-      } else {
-        createdAt = new Date(`${firstCheckIn}T00:00:00`);
-      }
-
-      createdAtArr.push(createdAt);
+      const habitCreatedAt = habitDateKey(habit.created_at);
+      const firstCheckIn = Object.keys(shownHabits[i].done_dates).sort()[0];
+      const startDate = firstCheckIn && firstCheckIn < habitCreatedAt ? firstCheckIn : habitCreatedAt;
+      createdAtArr.push(new Date(`${startDate}T00:00:00`));
     }
 
     let totalOpportunities = 0;

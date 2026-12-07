@@ -7,8 +7,13 @@ import { Toggle } from "./habits.toggle.js";
 import { NewHabitForm } from "./habits.form.js";
 
 import { monthNames } from "../constants.js";
+import { habitDateKey } from "../utils.js";
 
-import type { HabitsGroupWithHabits, HabitWithDoneDates, HabitWithGroup } from "./types.ts";
+import type {
+  HabitsGroupWithHabits,
+  HabitWithDoneDates,
+  HabitWithGroup,
+} from "./types.ts";
 import { HabitDetails } from "./habits.details.js";
 
 interface BackEndData {
@@ -50,6 +55,14 @@ function App({ habitsGroupList, habitsDoneDateList, isDemo = false }: AppProps) 
   // Habits Done Dates Section
   const habitsDoneDates = useSignal(
     loadDemoData("demo_habits_done_dates", habitsDoneDateList ?? [], isDemo)
+      .map(entry => ({
+        ...entry,
+        done_dates: Object.fromEntries(
+          Object.entries(entry.done_dates)
+            .filter(([date]) => date !== "")
+            .map(([date, completion]) => [habitDateKey(date), completion])
+        ),
+      }))
   );
   useSignalEffect(() => {
     // Explicitly reading .value outside the condition forces Preact to track it
@@ -58,6 +71,15 @@ function App({ habitsGroupList, habitsDoneDateList, isDemo = false }: AppProps) 
       localStorage.setItem("demo_habits_done_dates", JSON.stringify(currentDoneDates));
     }
   });
+
+  const sortedHabitsDoneDates = useComputed(() =>
+    [...habitsDoneDates.value].sort(
+      (a, b) => a.habit.habits_group_id - b.habit.habits_group_id
+    )
+  );
+
+  const hoveredGroupId = useSignal<number | null>(null);
+  const hoveredCardGroupId = useSignal<number | null>(null);
 
   const today = new Date();
   const currentYear = today.getFullYear();
@@ -139,6 +161,7 @@ function App({ habitsGroupList, habitsDoneDateList, isDemo = false }: AppProps) 
         foundHabit = {
           habit_id: match.habit_id,
           habit_title: match.habit_title,
+          habit_created_at: match.created_at,
           habit_icon: match.habit_icon,
           habit_frequency: match.frequency,
           habit_is_show: match.is_show,
@@ -191,10 +214,13 @@ function App({ habitsGroupList, habitsDoneDateList, isDemo = false }: AppProps) 
                 key={habitsGroup.habits_group_id}
                 habitsGroupId={habitsGroup.habits_group_id}
                 habitsGroupTitle={habitsGroup.habits_group_title}
+                habitsGroupCreatedAt={habitsGroup.created_at}
                 isShow={habitsGroup.is_show}
                 handleToggleHide={handleToggleHide}
                 habitsCount={habitsGroup.habits.length}
                 errorMessage={errorMessage}
+                hoveredGroupId={hoveredGroupId}
+                hoveredCardGroupId={hoveredCardGroupId}
                 isDemo={isDemo}
               />
             ))}
@@ -249,7 +275,7 @@ function App({ habitsGroupList, habitsDoneDateList, isDemo = false }: AppProps) 
           ${calendarRange.value === "3" ? 'md:grid-cols-2' : ''}
           ${calendarRange.value === "6" ? 'md:grid-cols-1' : ''}`}
         >
-          {habitsDoneDates.value.map(habit => {
+          {sortedHabitsDoneDates.value.map(habit => {
             if (!hiddenHabitsGroup.value.includes(habit.habit.habits_group_id)) {
               return (
                 <HabitCard
@@ -259,6 +285,8 @@ function App({ habitsGroupList, habitsDoneDateList, isDemo = false }: AppProps) 
                   errorMessage={errorMessage}
                   habitsDoneDates={habitsDoneDates}
                   showHabitDetails={showHabitDetails}
+                  hoveredGroupId={hoveredGroupId}
+                  hoveredCardGroupId={hoveredCardGroupId}
                   isDemo={isDemo}
                 />
               );

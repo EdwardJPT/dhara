@@ -1,9 +1,11 @@
 import { Signal, useSignal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
+import { formattingDateTime, parseUTCDateTime } from "../utils";
 
 export interface HabitsGroupData {
   habitsGroupId: number;
   habitsGroupTitle: string;
+  habitsGroupCreatedAt: string;
   habitsCount: number;
 }
 
@@ -22,6 +24,7 @@ export function HabitsGroupDetails({
 }: HabitsGroupDetailsProps) {
   // Fallback to please typescript
   const group = groupSignal.value ?? ({} as HabitsGroupData);
+  const createdAt = parseUTCDateTime(group.habitsGroupCreatedAt);
 
   const [formData, setFormData] = useState({
     habitsGroupId: group.habitsGroupId || 0,
@@ -169,6 +172,16 @@ export function HabitsGroupDetails({
             <p class="mt-1 text-sm text-gray-500">
               * You must delete all habits in this group before deleting it.
             </p>
+          )}
+          {createdAt && (
+            <dl class="mt-3 flex flex-col gap-1 border-t border-gray-200 pt-3 font-sans text-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+              <dt class="font-semibold text-gray-700">Created at</dt>
+              <dd class="font-normal text-gray-700">
+                <time dateTime={createdAt.toISOString()}>
+                  {formattingDateTime(createdAt)}
+                </time>
+              </dd>
+            </dl>
           )}
         </div>
 

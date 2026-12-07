@@ -1,5 +1,6 @@
 import { Signal, useSignal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
+import { formattingDateTime, parseUTCDateTime } from "../utils";
 
 import {
   Habit,
@@ -24,6 +25,7 @@ export function HabitDetails({
   // If this component is called, the value of habitSignal won't ever be null
   // we do it to please typescript
   const habit = habitSignal.value ?? ({} as HabitWithGroup);
+  const createdAt = parseUTCDateTime(habit.habit_created_at);
 
   const [formData, setFormData] = useState({
     habit_id: habit.habit_id || 0,
@@ -231,6 +233,16 @@ export function HabitDetails({
               {habit.habits_group_title}
             </h2>
           </div>
+          {createdAt && (
+            <dl class="mt-3 flex flex-col gap-1 border-t border-gray-200 pt-3 font-sans text-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+              <dt class="font-semibold text-gray-700">Created at</dt>
+              <dd class="font-normal text-gray-700">
+                <time dateTime={createdAt.toISOString()}>
+                  {formattingDateTime(createdAt)}
+                </time>
+              </dd>
+            </dl>
+          )}
         </div>
 
         <div class="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-4">
@@ -278,7 +290,7 @@ export function HabitDetails({
               class="mb-2 block text-sm font-bold text-gray-700"
               for="habit_frequency"
             >
-              Frequency (Target)
+              Frequency (Repeat every _ days)
             </label>
             <input
               type="number"

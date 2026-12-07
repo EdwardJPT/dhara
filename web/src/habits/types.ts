@@ -22,11 +22,12 @@ export interface HabitDoneDate {
 }
 export interface HabitWithDoneDates {
     habit: Habit;
-    done_dates: {[key: string]: HabitDoneDate};
+    done_dates: { [key: string]: HabitDoneDate };
 }
 export interface HabitWithGroup {
     habit_id: number;
     habit_title: string;
+    habit_created_at: string;
     habit_icon: string;
     habit_frequency: number;
     habit_is_show: boolean;

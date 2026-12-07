@@ -4,20 +4,26 @@ import { HabitsGroupDetails } from "./habits.group.details";
 interface ToggleProps {
   habitsGroupId: number;
   habitsGroupTitle: string;
+  habitsGroupCreatedAt: string;
   isShow: boolean;
   handleToggleHide: (habitGroupId: number, checked: boolean) => void;
   habitsCount: number;
   errorMessage: Signal<string>;
+  hoveredGroupId?: Signal<number | null>;
+  hoveredCardGroupId?: Signal<number | null>;
   isDemo?: boolean;
 }
 
 export function Toggle({
   habitsGroupId,
   habitsGroupTitle,
+  habitsGroupCreatedAt,
   isShow,
   handleToggleHide,
   habitsCount,
   errorMessage,
+  hoveredGroupId,
+  hoveredCardGroupId,
   isDemo = false,
 }: ToggleProps) {
   // Update the isShow to the backend too
@@ -58,6 +64,7 @@ export function Toggle({
   const groupSignal = useComputed(() => ({
     habitsGroupId,
     habitsGroupTitle,
+    habitsGroupCreatedAt,
     habitsCount
   }));
 
@@ -87,7 +94,11 @@ export function Toggle({
 
       {/* The title now acts as the trigger for the Group Details modal */}
       <h4
-        class="ml-3 text-base font-medium text-background cursor-pointer hover:underline"
+        class={`ml-3 text-base font-medium text-background cursor-pointer decoration-2 underline-offset-4 hover:underline ${
+          hoveredCardGroupId?.value === habitsGroupId ? 'underline' : ''
+        }`}
+        onMouseEnter={() => { if (hoveredGroupId) hoveredGroupId.value = habitsGroupId; }}
+        onMouseLeave={() => { if (hoveredGroupId) hoveredGroupId.value = null; }}
         onClick={() => { showGroupDetails.value = habitsGroupId; }}
       >
         {habitsGroupTitle}
