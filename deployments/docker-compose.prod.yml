@@ -1,7 +1,7 @@
 # podman-compose.prod.yml (EC2 Production)
 services:
   nginx:
-    image: docker.io/library/nginx:stable
+    image: docker.io/library/nginx:latest
     ports:
       - "8080:80"
       - "8443:443"
