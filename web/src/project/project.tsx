@@ -321,7 +321,7 @@ function App({ projectData, taskList, countPriorityProjects, isDemo = false }: A
       <div class={`mb-2 flex flex-row flex-wrap items-center justify-center gap-2 md:gap-0 ${showFilterDropdown.value ? "md:mb-0" : "md:mb-3"}`}>
         <button
           onClick={() => (showFilterDropdown.value = !showFilterDropdown.value)}
-          class="flex w-32 cursor-pointer flex-row items-center justify-center text-center text-sm font-medium hover:underline sm:w-35 sm:text-base md:mr-5 md:w-30"
+          class="flex w-30 cursor-pointer flex-row items-center justify-center text-center text-sm font-medium hover:underline sm:text-base md:mr-5"
         >
           <img src="/static/images/filter2.png" alt="" class="h-4 w-4" />
           <span class="w-full px-2 py-2 text-center text-ellipsis text-nowrap sm:py-3">

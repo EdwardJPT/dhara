@@ -2,8 +2,8 @@ import { useSignal, useComputed, Signal, ReadonlySignal, useSignalEffect } from 
 import { useMemo, useRef } from "preact/hooks";
 
 import { Calendar } from "./home.calendar.jsx";
-import { TaskDetails } from "./home.task";
-import type { TasksWithProject } from "./types";
+import { TaskStatusCheckbox, taskDescriptionClass, taskTitleClass } from "./home.task";
+import type { HomeTaskActions } from "./task-actions";
 
 import {
   ALL,
@@ -35,9 +35,9 @@ interface TasksProps {
   shownProjects: ReadonlySignal<Project[]>;
   taskFilters: Signal<TaskFilters>;
   projectObj: Signal<{ [key: number]: string }>;
-  setProjects: (projectId: number, checked: boolean) => void;
+  actions: HomeTaskActions;
+  openTaskDetails: (taskId: number) => void;
   setErrorMessage: (message: string) => void;
-  isDemo: boolean;
 }
 
 type SortValue = (typeof TaskSorter)[keyof typeof TaskSorter];
@@ -47,11 +47,10 @@ interface TaskListItemProps {
   index: number;
   projectTitle: string;
   isOverdue: boolean;
-  dateToday: Date;
   today: string;
-  shownTaskSignal: Signal<TasksWithProject | null>;
-  toggleTaskDoneStatus: (checked: boolean, taskId: number, projectId: number) => void;
-  handleChangeDueDate: (e: Event) => Promise<void>;
+  actions: HomeTaskActions;
+  openTaskDetails: (taskId: number) => void;
+  setErrorMessage: (message: string) => void;
 }
 
 const TaskListItem = ({
@@ -59,11 +58,10 @@ const TaskListItem = ({
   index,
   projectTitle,
   isOverdue,
-  dateToday,
   today,
-  shownTaskSignal,
-  toggleTaskDoneStatus,
-  handleChangeDueDate,
+  actions,
+  openTaskDetails,
+  setErrorMessage,
 }: TaskListItemProps) => {
   return (
     <div
@@ -75,40 +73,18 @@ const TaskListItem = ({
         hover:${index % 2 == 0 ? "bg-[#e0fffd]" : "bg-white"} hover:opacity-100
         cursor-pointer snap-start
       `}
-      onClick={() => {
-        shownTaskSignal.value = {
-          task_id: task.task_id,
-          task_title: task.task_title,
-          task_desc: task.task_desc,
-          task_priority: task.priority,
-          task_due_date: task.due_date,
-          task_is_done: task.is_done,
-          task_done_date: task.done_date,
-          project_title: projectTitle,
-          project_priority: false,
-          project_due_date: "",
-          project_is_done: false,
-          project_done_date: 0
-        };
-      }}
+      onClick={() => openTaskDetails(task.task_id)}
     >
-      <input
-        type="checkbox"
-        class="mt-1 sm:mt-1.5 h-6 w-6 sm:h-5 sm:w-5 shrink-0 rounded"
+      <TaskStatusCheckbox
         id={`task-${task.task_id}`}
-        checked={task.is_done}
-        aria-label={`Mark task "${task.task_title}" as ${task.is_done ? 'incomplete' : 'complete'}`}
-        onClick={(e: Event) => {
-          e.stopPropagation();
-          const inputElement = e.target as HTMLInputElement;
-          const checked: boolean = inputElement?.checked;
-          // change the status
-          toggleTaskDoneStatus(checked, task.task_id, task.project_id);
-        }}
+        task={task}
+        actions={actions}
+        setErrorMessage={setErrorMessage}
+        class="mt-1 sm:mt-1.5 h-5 w-5 shrink-0 rounded"
       />
 
       <div class="ml-2 sm:ml-3 flex-1 min-w-0 sm:w-7/10 text-gray-900 group">
-        <p class="text-base sm:text-lg font-medium text-[#27354a] wrap-anywhere">
+        <p class={taskTitleClass}>
           {task.task_title}&nbsp;
           {task.priority && (
             <span class="inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 sm:p-1 text-[10px] sm:text-xs font-medium text-red-500 whitespace-nowrap">
@@ -116,7 +92,7 @@ const TaskListItem = ({
             </span>
           )}
         </p>
-        <p class="my-1 max-h-48 overflow-y-auto text-sm sm:text-base text-gray-500 wrap-anywhere">
+        <p class={`my-1 max-h-48 overflow-y-auto ${taskDescriptionClass}`}>
           {task.task_desc}
         </p>
         <div class="text-xs sm:text-base font-semibold text-[#828a99] flex flex-wrap sm:flex-row items-center gap-x-2 gap-y-1 group-hover:text-gray-500">
@@ -125,7 +101,15 @@ const TaskListItem = ({
             <form
               id="overdue-reschedule"
               class="w-full sm:w-auto"
-              onSubmit={handleChangeDueDate}
+              onSubmit={async event => {
+                event.preventDefault();
+                const dueDate = new FormData(event.currentTarget).get(`unsorted_due_date-${task.task_id}`);
+                try {
+                  await actions.setTaskDueDate(task.task_id, String(dueDate));
+                } catch (error) {
+                  setErrorMessage(error instanceof Error ? error.message : "Could not reschedule the task.");
+                }
+              }}
               onClick={(e) => e.stopPropagation()}
             >
               <div class="group relative flex min-w-0 flex-row items-center">
@@ -164,7 +148,7 @@ const TaskListItem = ({
         )}
       </div>
 
-      <div class="mt-2 sm:mt-0 pl-8 sm:pl-0 sm:ml-4 flex min-w-0 w-full sm:w-3/10 items-center justify-start sm:justify-end text-left sm:text-right text-sm sm:text-lg font-semibold text-gray-600 shrink-0 wrap-anywhere">
+      <div class="mt-2 sm:mt-0 pl-7 sm:pl-0 sm:ml-4 flex min-w-0 w-full sm:w-3/10 items-center justify-start sm:justify-end text-left sm:text-right text-sm sm:text-lg font-semibold text-gray-600 shrink-0 wrap-anywhere">
         {projectTitle}
       </div>
     </div>
@@ -194,9 +178,9 @@ export function TaskDisplay({
   shownProjects,
   taskFilters,
   projectObj,
-  setProjects,
+  actions,
+  openTaskDetails,
   setErrorMessage,
-  isDemo,
 }: TasksProps) {
   const defaultTaskList = useSignal(loadPrevData("homeTaskList"));
   useSignalEffect(() => {
@@ -257,102 +241,22 @@ export function TaskDisplay({
     []
   );
 
+  const shownProjectIds = useComputed(() => new Set(shownProjects.value.map(project => project.project_id)));
+
   // Derived state - automatically updates when tasks or filters change
   const shownTasks = useComputed(() => {
     if (!tasks.value) return [];
 
-    const shownProjectIds = new Set(shownProjects.value.map(project => project.project_id));
-    let result = filterTasks(tasks.value, taskFilters.value, todayUserTimeZone())
-      .filter(task => shownProjectIds.has(task.project_id));
+    const filters = taskFilters.value;
+    // An explicit scope stays selected if finishing a task hides its project card.
+    const scopedTasks = filters.selectedProject === ALL
+      ? tasks.value.filter(task => shownProjectIds.value.has(task.project_id))
+      : tasks.value.filter(task => task.project_id === Number(filters.selectedProject));
+    const result = filterTasks(scopedTasks, filters, todayUserTimeZone());
 
     if (!sortCategory.value) return result;
     return [...result].sort(sortFunctions[sortCategory.value]);
   });
-
-  const setTasks = (taskId: number, checked: boolean) => {
-    const done_date = checked ? Math.floor(new Date().getTime() / 1000) : 0;
-    tasks.value = tasks.value.map((task) =>
-      task.task_id === taskId ? { ...task, is_done: checked, done_date } : task
-    );
-  };
-
-  const toggleTaskDoneStatus = async (
-    checked: boolean,
-    taskId: number,
-    projectId: number
-  ) => {
-    try {
-      // Handle demo mode early and exit
-      if (isDemo) {
-        setProjects(projectId, checked);
-        setTasks(taskId, checked);
-        return;
-      }
-
-      const response = await fetch(`/task/${taskId}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ doneStatus: checked, taskId, projectId }),
-      });
-      // if cookie failed
-      if (response.redirected) {
-        window.location.replace(response.url);
-      }
-      const data = await response.json();
-      // if success, update the the shown tasks and projects
-      if (data.success) {
-        setProjects(projectId, checked);
-        setTasks(taskId, checked);
-      }
-      if (!data.success) setErrorMessage("There's an error in the server");
-    } catch (error) {
-      console.log(error);
-      // revert the checkbox of task id
-      setTasks(taskId, !checked);
-      setErrorMessage("There's an error in the server");
-    }
-  };
-
-  const updateTasksDueDate = (taskId: number, due_date: string) => {
-    tasks.value = tasks.value.map((task) =>
-      task.task_id === taskId ? { ...task, due_date } : task
-    );
-  };
-
-  const handleChangeDueDate = async (e: Event) => {
-    e.preventDefault();
-    try {
-      const target = e.target as HTMLFormElement;
-      const inputElement = target.elements[0] as HTMLInputElement;
-
-      const taskId = parseInt(inputElement.name.split("-")[1]);
-      const due_date = inputElement.value;
-
-      // Handle demo mode early and exit
-      if (isDemo) {
-        updateTasksDueDate(taskId, due_date);
-        // Exit
-        return;
-      }
-
-      const response = await fetch(`/task/${taskId}/due-date`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ due_date, taskId }),
-      });
-      // if cookie failed
-      if (response.redirected) {
-        window.location.replace(response.url);
-      }
-      const data = await response.json();
-      // if success, update the the shown tasks and projects
-      if (data.success) updateTasksDueDate(taskId, due_date);
-      if (!data.success) setErrorMessage("There's an error in the server");
-    } catch (error) {
-      console.log(error);
-      setErrorMessage("There's an error in the server");
-    }
-  };
 
   // Effect so that when we have a lot of tasks, when change the value of shownTasks
   // it would automatically scroll to the first unfinished/finished task
@@ -395,7 +299,6 @@ export function TaskDisplay({
   });
 
   const showCalendar = useSignal(false);
-  const shownTask: Signal<TasksWithProject | null> = useSignal(null);
 
   return (
     <div class="mx-auto flex w-full min-w-0 flex-col items-center px-1 sm:px-6 lg:max-w-7xl lg:px-8">
@@ -459,19 +362,12 @@ export function TaskDisplay({
               ) : (
                 <span
                   onClick={() => {
-                    defaultTaskList.value == "allTasks"
-                      ? (taskFilters.value = {
-                        selectedProject: ALL,
-                        priority: ALL,
-                        status: ALL,
-                        time: ALL,
-                      })
-                      : (taskFilters.value = {
-                        selectedProject: ALL,
-                        priority: ALL,
-                        status: ALL,
-                        time: TaskFiltersTime.Today,
-                      });
+                    taskFilters.value = {
+                      ...taskFilters.value,
+                      selectedProject: ALL,
+                      time: defaultTaskList.value === "allTasks"
+                        ? ALL : TaskFiltersTime.Today,
+                    };
                   }}
                   class="min-w-0 max-w-full cursor-pointer text-base md:text-xl text-background wrap-anywhere"
                 >
@@ -490,14 +386,14 @@ export function TaskDisplay({
               onClick={() =>
                 (showFilterDropdown.value = !showFilterDropdown.value)
               }
-              class="flex min-h-11 w-32 cursor-pointer flex-row items-center justify-center text-center text-base hover:underline sm:min-h-0 sm:w-35 md:mr-5 md:w-30"
+              class="flex min-h-11 w-30 cursor-pointer flex-row items-center justify-center text-center text-base hover:underline sm:min-h-0 md:mr-5"
             >
               <img src="/static/images/filter2.png" alt="" class="h-4 w-4" />
               <span class="w-full px-2 py-2 text-center text-ellipsis text-nowrap sm:py-3">
                 &nbsp;Filters
               </span>
             </button>
-            <div class="flex min-w-0 w-32 cursor-pointer flex-row items-center justify-center text-center text-base hover:underline sm:w-35 md:mr-5 md:w-30">
+            <div class="flex min-w-0 w-30 cursor-pointer flex-row items-center justify-center text-center text-base hover:underline md:mr-5">
               <img src="/static/images/sort.png" alt="" class="h-4 w-2.5 sm:h-5 sm:w-3" />
               <select
                 onChange={(e) =>
@@ -645,23 +541,15 @@ export function TaskDisplay({
                 index={i}
                 projectTitle={projectObj.value[task.project_id]}
                 isOverdue={!task.is_done && new Date(task.due_date) < dateToday}
-                dateToday={dateToday}
                 today={today}
-                shownTaskSignal={shownTask}
-                toggleTaskDoneStatus={toggleTaskDoneStatus}
-                handleChangeDueDate={handleChangeDueDate}
+                actions={actions}
+                openTaskDetails={openTaskDetails}
+                setErrorMessage={setErrorMessage}
               />
             ))}
           </div>
         </div>
       </div>
-      {shownTask.value && (
-        <TaskDetails
-          taskSignal={shownTask}
-          setErrorMessage={setErrorMessage}
-          isDemo={isDemo}
-        />
-      )}
     </div>
   );
 }

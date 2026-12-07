@@ -1,11 +1,13 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
 	"html/template"
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"tasksmanagement/internal/models"
 	"tasksmanagement/internal/service"
@@ -38,18 +40,25 @@ func toJSON(v any) string {
 }
 
 func (h *HomeHandler) render(w http.ResponseWriter, name string, data any, httpCode int) {
-	w.WriteHeader(httpCode)
-	if err := h.templates.ExecuteTemplate(w, name, data); err != nil {
+	var body bytes.Buffer
+	if err := h.templates.ExecuteTemplate(&body, name, data); err != nil {
 		log.Println("Template execute error:", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(httpCode)
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write home response:", err)
 	}
 }
 
 func (h *HomeHandler) HomePage(w http.ResponseWriter, r *http.Request) {
 	// Get user info from context
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
 		log.Println("Parse user_id error:", err)
 		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
 		return
@@ -59,28 +68,28 @@ func (h *HomeHandler) HomePage(w http.ResponseWriter, r *http.Request) {
 	projects, err := h.projectService.GetUserProjects(userId)
 	if err != nil {
 		log.Println("Query projects error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load your projects. Please try again.", http.StatusInternalServerError)
 		return
 	}
 	// Query the tasks that owned by the user
 	tasks, err := h.taskService.GetUserTasks(userId)
 	if err != nil {
 		log.Println("Query tasks error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load your tasks. Please try again.", http.StatusInternalServerError)
 		return
 	}
 	// Query the unsorted tasks that owned by the user
 	unsorteds, err := h.taskService.GetUserUnsorteds(userId)
 	if err != nil {
 		log.Println("Query unsorted error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load your unsorted tasks. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
 	goals, err := h.goalService.GetUserGoals(userId)
 	if err != nil {
 		log.Println("Query goals error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load your goals. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
@@ -114,8 +123,9 @@ type createProjectResponse struct {
 func (h *HomeHandler) CreateProject(w http.ResponseWriter, r *http.Request) {
 	// Get user info from context
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
 		log.Println("Parse user_id error:", err)
 		message := createProjectResponse{Message: "Invalid credentials"}
 		h.render(w, "create_project_resp", message, http.StatusUnauthorized)
@@ -143,10 +153,20 @@ func (h *HomeHandler) CreateProject(w http.ResponseWriter, r *http.Request) {
 		TaskPriority: r.FormValue("task-priority") == "1",
 	}
 
+	if strings.TrimSpace(req.Title) == "" || strings.TrimSpace(req.Desc) == "" ||
+		strings.TrimSpace(req.TaskTitle) == "" || strings.TrimSpace(req.DueDate) == "" ||
+		strings.TrimSpace(req.TaskDueDate) == "" {
+		message := createProjectResponse{
+			Message: "Please fill in the required project and task fields.",
+		}
+		h.render(w, "create_project_resp", message, http.StatusBadRequest)
+		return
+	}
+
 	err = h.projectService.CreateProject(req)
 	if err != nil {
 		log.Println("Create project error:", err)
-		message := createProjectResponse{Message: "Failed to create the project"}
+		message := createProjectResponse{Message: "Failed to create the project. Please try again."}
 		h.render(w, "create_project_resp", message, http.StatusInternalServerError)
 		return
 	}

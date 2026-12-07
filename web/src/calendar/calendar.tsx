@@ -351,7 +351,7 @@ function App({
                 <h4 className="text-sm font-bold text-slate-800">
                   Filter
                 </h4>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs font-semibold text-slate-400">
                   Task status
                 </span>
               </div>

@@ -2,13 +2,12 @@ package utils
 
 import (
 	"net/http"
-	"time"
 )
 
 func SetTokenCookie(w http.ResponseWriter, token string, remember bool) {
-	maxAge := int(7 * 24 * time.Hour.Seconds()) // 7 days
+	maxAge := int(7 * OneDay.Seconds()) // 7 days
 	if remember {
-		maxAge = int(90 * 24 * time.Hour.Seconds()) // 90 days
+		maxAge = int(90 * OneDay.Seconds()) // 90 days
 	}
 	cookie := &http.Cookie{
 		Name:     "bearer",

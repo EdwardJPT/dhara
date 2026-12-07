@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
 	"html/template"
 	"log"
@@ -484,10 +485,15 @@ func (h *DemoHandler) DemoHomePage(w http.ResponseWriter, r *http.Request) {
 		GoalsJSON:     template.JS(toJSONString(goals)),
 	}
 
-	err := h.homeTmpl.ExecuteTemplate(w, "home", data)
-	if err != nil {
+	var body bytes.Buffer
+	if err := h.homeTmpl.ExecuteTemplate(&body, "home", data); err != nil {
 		log.Println("ExecuteTemplate home error:", err)
 		http.Error(w, "Failed rendering home page", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }
 
@@ -504,17 +510,29 @@ func (h *DemoHandler) DemoProjectsPage(w http.ResponseWriter, r *http.Request) {
 		GoalsJSON:    template.JS(toJSONString(h.generateMockGoals())),
 	}
 
-	if err := h.projectsTmpl.ExecuteTemplate(w, "projects", data); err != nil {
+	var body bytes.Buffer
+	if err := h.projectsTmpl.ExecuteTemplate(&body, "projects", data); err != nil {
 		log.Println("ExecuteTemplate projects error:", err)
 		http.Error(w, "Failed rendering projects page", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }
 
 func (h *DemoHandler) DemoCreateProjectForm(w http.ResponseWriter, r *http.Request) {
 	data := struct{ IsDemo bool }{IsDemo: true}
-	if err := h.homeTmpl.ExecuteTemplate(w, "create_project", data); err != nil {
+	var body bytes.Buffer
+	if err := h.homeTmpl.ExecuteTemplate(&body, "create_project", data); err != nil {
 		log.Println("ExecuteTemplate home error:", err)
 		http.Error(w, "Failed rendering home page", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }
 
@@ -560,10 +578,15 @@ func (h *DemoHandler) DemoProjectPage(w http.ResponseWriter, r *http.Request) {
 		CountPriorityJSON: template.JS(toJSON(countPriorityProjects)),
 	}
 
-	err := h.projectTmpl.ExecuteTemplate(w, "project", data)
-	if err != nil {
+	var body bytes.Buffer
+	if err := h.projectTmpl.ExecuteTemplate(&body, "project", data); err != nil {
 		log.Println("ExecuteTemplate home error:", err)
 		http.Error(w, "Failed rendering home page", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }
 
@@ -623,10 +646,15 @@ func (h *DemoHandler) DemoCalendarPage(w http.ResponseWriter, r *http.Request) {
 		DueDateHabitsJSON:    template.JS(toJSON(habitsGroupByDueDate)),
 	}
 
-	err := h.calendarTmpl.ExecuteTemplate(w, "calendar", data)
-	if err != nil {
+	var body bytes.Buffer
+	if err := h.calendarTmpl.ExecuteTemplate(&body, "calendar", data); err != nil {
 		log.Println("Template error:", err)
 		http.Error(w, "There's a problem in the server.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }
 
@@ -722,9 +750,15 @@ func (h *DemoHandler) DemoHabitPage(w http.ResponseWriter, r *http.Request) {
 		HabitsJSON:     template.JS(toJSON(habitsGroups)),
 		HabitsDateJSON: template.JS(toJSON(habitsDate)),
 	}
-	if err := h.habitsTmpl.ExecuteTemplate(w, "habits", data); err != nil {
+	var body bytes.Buffer
+	if err := h.habitsTmpl.ExecuteTemplate(&body, "habits", data); err != nil {
 		log.Println("Template error:", err)
 		http.Error(w, "There's a problem in the server.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }
 
@@ -889,11 +923,11 @@ func getHabitPeriods(now time.Time) map[string]Period {
 	startOfMonth := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, loc)
 	endOfMonth := startOfMonth.AddDate(0, 1, 0)
 
-	// ROLLING DAYS: >= date('now', '-X days') AND < date('now', '+1 day')
-	startLast7 := today.AddDate(0, 0, -7)
-	startLast30 := today.AddDate(0, 0, -30)
-	startLast90 := today.AddDate(0, 0, -90)
-	startLast180 := today.AddDate(0, 0, -180)
+	// ROLLING DAYS: include today and the preceding X-1 dates.
+	startLast7 := today.AddDate(0, 0, -6)
+	startLast30 := today.AddDate(0, 0, -29)
+	startLast90 := today.AddDate(0, 0, -89)
+	startLast180 := today.AddDate(0, 0, -179)
 
 	// QUARTER
 	currentMonth := int(today.Month())
@@ -959,6 +993,28 @@ func CalcHabitsDoneToday(habits []models.HabitWithDoneDates) []models.HabitDoneT
 			}
 
 		finalizeHabit:
+			// Demo credits are already date-only calendar keys.
+			var dates []string
+			for date := range h.DoneDates {
+				if date >= h.Habit.CreatedAt[:10] && date <= todayStr {
+					dates = append(dates, date)
+				}
+			}
+			sort.Strings(dates)
+			best, run := 0, 0
+			var previous time.Time
+			for _, date := range dates {
+				current, _ := time.Parse(time.DateOnly, date)
+				if current.Equal(previous.AddDate(0, 0, 1)) {
+					run++
+				} else {
+					run = 1
+				}
+				if run > best {
+					best = run
+				}
+				previous = current
+			}
 			result = append(result, models.HabitDoneToday{
 				HabitID:          int(h.Habit.HabitID),
 				HabitsGroupID:    int(h.Habit.HabitsGroupID),
@@ -966,6 +1022,7 @@ func CalcHabitsDoneToday(habits []models.HabitWithDoneDates) []models.HabitDoneT
 				HabitIcon:        h.Habit.HabitIcon,
 				Frequency:        h.Habit.Frequency,
 				CurrentStreak:    streak,
+				BestStreak:       best,
 				TotalCompletions: len(h.DoneDates),
 				DoneDate:         doneData.DoneDate,
 				HabitCreatedDate: h.Habit.CreatedAt,
@@ -1001,9 +1058,9 @@ func CalcHabitsGroupStats(groups []models.HabitsGroupWithHabits, habits []models
 		return t.Year() == today.Year() && t.Month() == today.Month()
 	}
 
-	// ROLLING DAYS: >= (today - X days) AND < tomorrow
+	// ROLLING DAYS: include today and the preceding X-1 dates.
 	isLastXDays := func(t time.Time, days int) bool {
-		start := today.AddDate(0, 0, -days)
+		start := today.AddDate(0, 0, 1-days)
 		return !t.Before(start) && t.Before(tomorrow)
 	}
 
@@ -1057,6 +1114,10 @@ func CalcHabitsGroupStats(groups []models.HabitsGroupWithHabits, habits []models
 						continue
 					}
 
+					stats.AllTime++
+					if dateStr < h.CreatedAt[:10] || t.After(today) {
+						continue
+					}
 					// Calculate stats identically to SQL's CASE WHEN ... THEN 1 ELSE 0 END
 					if isThisWeek(t) {
 						stats.ThisWeek++
@@ -1085,8 +1146,6 @@ func CalcHabitsGroupStats(groups []models.HabitsGroupWithHabits, habits []models
 					if isThisYear(t) {
 						stats.ThisYear++
 					}
-					// All time triggers for any valid date record
-					stats.AllTime++
 				}
 			}
 			groupStats.Habits = append(groupStats.Habits, stats)
@@ -1098,6 +1157,9 @@ func CalcHabitsGroupStats(groups []models.HabitsGroupWithHabits, habits []models
 
 func CalcHabitBestWorstStats(groupsStats []models.GroupWithHabitsStats) models.HabitBestWorstStats {
 	result := make(models.HabitBestWorstStats)
+	now := time.Now()
+	today, _ := time.Parse(time.DateOnly, now.Format(time.DateOnly))
+	periodsByName := getHabitPeriods(now)
 
 	// Use the exact frontend keys
 	periods := []string{"Week", "Month", "Last 7 days", "Last 30 days", "Last 90 days", "Last 180 days", "3 Months", "6 Months", "This Year", "All"}
@@ -1133,18 +1195,36 @@ func CalcHabitBestWorstStats(groupsStats []models.GroupWithHabitsStats) models.H
 					count = h.AllTime
 				}
 
+				eligibleDays := 0
+				if periodName != "All" {
+					first, _ := time.Parse(time.DateOnly, h.CreatedAt[:10])
+					start, _ := time.Parse(time.DateOnly, periodsByName[periodName].Start.Format(time.DateOnly))
+					if first.Before(start) {
+						first = start
+					}
+					eligibleDays = int(today.Sub(first)/(24*time.Hour)) + 1
+					if eligibleDays <= 0 {
+						continue
+					}
+				}
 				allPerformances = append(allPerformances, models.HabitPerformance{
-					HabitID:    h.HabitID,
-					HabitTitle: h.HabitTitle,
-					HabitIcon:  h.HabitIcon,
-					Count:      count,
+					HabitID:      h.HabitID,
+					HabitTitle:   h.HabitTitle,
+					HabitIcon:    h.HabitIcon,
+					CreatedAt:    h.CreatedAt,
+					Count:        count,
+					EligibleDays: eligibleDays,
 				})
 			}
 		}
 
-		// Sort by count descending
+		// Match the percentage displayed for bounded periods; All keeps raw credits.
 		sort.Slice(allPerformances, func(i, j int) bool {
-			return allPerformances[i].Count > allPerformances[j].Count
+			left, right := allPerformances[i], allPerformances[j]
+			if periodName == "All" {
+				return left.Count > right.Count
+			}
+			return math.Round(float64(left.Count)/float64(left.EligibleDays)*100) > math.Round(float64(right.Count)/float64(right.EligibleDays)*100)
 		})
 
 		report := &models.BestWorstReport{
@@ -1197,7 +1277,7 @@ func CalcHabitProductivityPeaks(habits []models.HabitWithDoneDates) models.AllPe
 
 		// Since mock generation lacks exact hours, use a believable static peak hour block
 		// if there's data, else empty.
-		peakHours := "08:00 - 10:00"
+		peakHours := "8AM-9AM"
 		if maxCount == 0 {
 			peakHours = "None"
 		}
@@ -1353,9 +1433,14 @@ func (h *DemoHandler) DemoReportPage(w http.ResponseWriter, r *http.Request) {
 		HabitsWeeklyConsistencyJSON:  template.JS(toJSONString(habitsWeeklyConsistency)),
 	}
 
-	err := h.reportsTmpl.ExecuteTemplate(w, "reports", data)
-	if err != nil {
+	var body bytes.Buffer
+	if err := h.reportsTmpl.ExecuteTemplate(&body, "reports", data); err != nil {
 		log.Println("ExecuteTemplate reports error:", err)
 		http.Error(w, "Failed rendering reports page", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }

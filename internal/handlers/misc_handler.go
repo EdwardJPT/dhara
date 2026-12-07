@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"html/template"
 	"log"
 	"net/http"
@@ -18,22 +19,40 @@ func NewMiscHandler() *MiscHandler {
 }
 
 func (h *MiscHandler) AboutPage(w http.ResponseWriter, r *http.Request) {
-	if err := h.templates.ExecuteTemplate(w, "about", ""); err != nil {
+	var body bytes.Buffer
+	if err := h.templates.ExecuteTemplate(&body, "about", ""); err != nil {
 		log.Println("Template execute error:", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }
 
 func (h *MiscHandler) TermsPage(w http.ResponseWriter, r *http.Request) {
-	if err := h.templates.ExecuteTemplate(w, "terms", ""); err != nil {
+	var body bytes.Buffer
+	if err := h.templates.ExecuteTemplate(&body, "terms", ""); err != nil {
 		log.Println("Template execute error:", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }
 
 func (h *MiscHandler) HelpPage(w http.ResponseWriter, r *http.Request) {
-	if err := h.templates.ExecuteTemplate(w, "help", ""); err != nil {
+	var body bytes.Buffer
+	if err := h.templates.ExecuteTemplate(&body, "help", ""); err != nil {
 		log.Println("Template execute error:", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }

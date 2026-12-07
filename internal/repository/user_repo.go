@@ -122,8 +122,18 @@ func (r *UserRepository) UpdateUser(id int64, username, email, passwordHash stri
 	query += strings.Join(sets, ", ") + " WHERE user_id = ?"
 	args = append(args, id)
 
-	_, err := r.db.Exec(query, args...)
-	return err
+	result, err := r.db.Exec(query, args...)
+	if err != nil {
+		return err
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rowsAffected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 // IsUsernameTaken checks if a username exists, excluding the current user's ID

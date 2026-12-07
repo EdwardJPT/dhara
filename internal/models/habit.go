@@ -59,6 +59,8 @@ type CreateNewHabitRequest struct {
 type HabitCheckInRequest struct {
 	HabitID       int64 `json:"habit_id"`
 	HabitsGroupID int64 `json:"habits_group_id"`
+	// Browser's UTC offset in minutes: positive east, negative west.
+	UTCOffsetMinutes *int `json:"utc_offset_minutes"`
 }
 
 type UpdateHabitsGroupTitleRequest struct {
@@ -84,6 +86,7 @@ type HabitDoneToday struct {
 	HabitIcon        string `json:"habit_icon"`
 	Frequency        int    `json:"frequency"`
 	CurrentStreak    int    `json:"current_streak"`
+	BestStreak       int    `json:"best_streak"`
 	TotalCompletions int    `json:"total_completions"`
 	DoneDate         string `json:"done_date"`
 	HabitCreatedDate string `json:"habit_created_date"`
@@ -111,6 +114,7 @@ type HabitAllStats struct {
 	HabitID     int64
 	HabitTitle  string
 	HabitIcon   string
+	CreatedAt   string
 	ThisWeek    int
 	ThisMonth   int
 	ThreeMonths int
@@ -125,10 +129,12 @@ type HabitAllStats struct {
 
 // HabitPerformance is the clean object sent to the frontend
 type HabitPerformance struct {
-	HabitID    int64  `json:"habit_id"`
-	HabitTitle string `json:"habit_title"`
-	HabitIcon  string `json:"habit_icon"`
-	Count      int    `json:"count"` // The score specifically for this timeframe
+	HabitID      int64  `json:"habit_id"`
+	HabitTitle   string `json:"habit_title"`
+	HabitIcon    string `json:"habit_icon"`
+	CreatedAt    string `json:"created_at"`
+	Count        int    `json:"count"` // Unique eligible credited days; All uses raw credit rows
+	EligibleDays int    `json:"eligible_days"`
 }
 
 // BestWorstReport now uses the clean HabitPerformance struct
@@ -180,7 +186,7 @@ type DistributionStats struct {
 	AllTime           int
 }
 
-// ProductivityPeaks is the text range format ("9AM-11AM")
+// ProductivityPeaks describes the winning logging hour and weekday ("9AM-10AM", "Monday").
 type ProductivityPeaks struct {
 	PeakHours string `json:"peak_hours"`
 	PeakDays  string `json:"peak_days"`

@@ -15,6 +15,19 @@ func NewGoalRepository(db *sql.DB) *GoalRepository {
 	return &GoalRepository{db: db}
 }
 
+func (r *GoalRepository) RemoveProject(userId, projectId int64, db database.DBTX) error {
+	_, err := db.Exec(`
+		UPDATE goals
+		SET project_ids = (
+			SELECT json_group_array(value) FROM json_each(goals.project_ids) WHERE value != ?
+		)
+		WHERE user_id = ? AND EXISTS (
+			SELECT 1 FROM json_each(goals.project_ids) WHERE value = ?
+		)
+	`, projectId, userId, projectId)
+	return err
+}
+
 func (r *GoalRepository) CanAttachProject(userId, projectId int64, includeFinished bool, db database.DBTX) (bool, error) {
 	query := `
 		SELECT EXISTS (

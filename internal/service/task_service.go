@@ -3,9 +3,11 @@ package service
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"tasksmanagement/internal/database"
+	errs "tasksmanagement/internal/errors"
 	"tasksmanagement/internal/models"
 	"tasksmanagement/internal/repository"
 )
@@ -45,32 +47,32 @@ func (s *TaskService) GetProjectTasks(userId, projectId int64) ([]models.Task, e
 func (s *TaskService) CreateTasks(taskData []models.InputAddTask, projectId, userId int64) error {
 	tx, err := s.transaction.Start()
 	if err != nil {
-		return errors.New("failed to start transaction")
+		return fmt.Errorf("start task creation transaction: %w", err)
 	}
 	defer tx.Rollback()
 
 	insertedTasks, err := s.repoTask.CreateTasks(taskData, projectId, userId, tx)
 	if err != nil {
-		return errors.New("failed to insert tasks")
+		return fmt.Errorf("insert tasks: %w", err)
 	}
-	if insertedTasks == len(taskData) {
-		tx.Commit()
+	if insertedTasks != len(taskData) {
+		return errors.New("not all tasks were inserted")
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *TaskService) EditTask(userId, taskId int64, req models.UpdateTaskRequest) error {
 	// Validation
 	if req.TaskTitle == "" {
-		return errors.New("task title is required")
+		return errs.ErrEmptyTaskTitle
 	}
 	if req.TaskDueDate != "" {
 		if _, err := time.Parse("2006-01-02", req.TaskDueDate); err != nil {
-			return errors.New("invalid due date format. Use YYYY-MM-DD")
+			return errs.ErrInvalidTaskDueDate
 		}
 	}
 	if req.TaskIsDone && req.TaskDoneDate == 0 {
-		return errors.New("invalid done date format. Use unix epoch time")
+		return errs.ErrInvalidTaskDoneDate
 	}
 	return s.repoTask.Update(userId, taskId, req)
 }
@@ -109,8 +111,8 @@ func (s *TaskService) AssignUnsortedTask(userId, projectId, unsortedId int64) (m
 	defer tx.Rollback()
 
 	deletedUnsorted, err := s.repoUnsorted.Delete(userId, unsortedId, tx)
-	if err != nil || deletedUnsorted.ID <= 0 {
-		return models.Task{}, errors.New("query delete unsorted error")
+	if err != nil {
+		return models.Task{}, err
 	}
 
 	task, err := s.repoTask.CreateWithUnsorted(deletedUnsorted, projectId, tx)

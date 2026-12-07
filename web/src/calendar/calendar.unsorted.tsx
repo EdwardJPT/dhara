@@ -19,7 +19,7 @@ export function UnsortedDetails({ unsortedSignal }: UnsortedDetailsProps) {
       class="fixed top-1/2 left-1/2 z-11 h-9/10 w-9/10 -translate-1/2 rounded-xl border border-background bg-white shadow-lg md:h-fit md:max-w-2xl"
     >
       <div class="flex h-1/10 items-center justify-start rounded-t-xl bg-linear-to-r from-hover to-background p-5">
-        <h2 class="text-2xl font-bold text-white">Unsorted Details</h2>
+        <h2 class="text-2xl font-bold text-white">Unsorted Task Details</h2>
       </div>
       <span
         class="absolute top-5 right-5 cursor-pointer text-2xl font-extrabold text-white"

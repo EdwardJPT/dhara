@@ -14,6 +14,7 @@ import (
 type ProjectService struct {
 	repoProject *repository.ProjectRepository
 	repoTask    *repository.TaskRepository
+	repoGoal    *repository.GoalRepository
 	transaction *database.Transaction
 }
 
@@ -21,6 +22,7 @@ func NewProjectService(db *sql.DB, repoProject *repository.ProjectRepository, re
 	return &ProjectService{
 		repoProject: repoProject,
 		repoTask:    repoTask,
+		repoGoal:    repository.NewGoalRepository(db),
 		transaction: database.InitTransactionObject(db),
 	}
 }
@@ -31,6 +33,27 @@ func (s *ProjectService) GetUserProjects(userId int64) ([]models.Project, error)
 
 func (s *ProjectService) GetProjectByNanoID(userId int64, nanoid string) (models.Project, error) {
 	return s.repoProject.GetProjectByNanoID(userId, nanoid)
+}
+
+func (s *ProjectService) DeleteProject(userId int64, nanoid string) error {
+	tx, err := s.transaction.Start()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Tasks have a foreign key without cascading deletes, so remove them first.
+	if err := s.repoTask.DeleteByProject(userId, nanoid, tx); err != nil {
+		return err
+	}
+	projectId, err := s.repoProject.Delete(userId, nanoid, tx)
+	if err != nil {
+		return err
+	}
+	if err := s.repoGoal.RemoveProject(userId, projectId, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *ProjectService) UpdateProject(userId, projectId int64, req models.EditProjectRequest) error {

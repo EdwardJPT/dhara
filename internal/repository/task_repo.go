@@ -2,7 +2,6 @@ package repository
 
 import (
 	"database/sql"
-	"errors"
 	"strings"
 
 	"tasksmanagement/internal/database"
@@ -157,7 +156,7 @@ func (r *TaskRepository) UpdateStatus(taskStatusReq models.UpdateTaskStatusReque
 		return err
 	}
 	if rowsAffected == 0 {
-		return errors.New("task not found")
+		return sql.ErrNoRows
 	}
 	return nil
 }
@@ -182,7 +181,7 @@ func (r *TaskRepository) UpdateDueDate(taskDueDateReq models.UpdateTaskDueReques
 		return err
 	}
 	if rowsAffected == 0 {
-		return errors.New("task not found")
+		return sql.ErrNoRows
 	}
 	return nil
 }
@@ -198,7 +197,10 @@ func (r *TaskRepository) CreateWithUnsorted(taskData models.UnsortedTask, projec
 		is_done,
 		done_date,
 		created_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+	)
+	SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+	WHERE EXISTS (SELECT 1 FROM projects WHERE project_id = ? AND user_id = ?)
+	RETURNING *`
 	row := tx.QueryRow(
 		query,
 		projectId,
@@ -210,6 +212,8 @@ func (r *TaskRepository) CreateWithUnsorted(taskData models.UnsortedTask, projec
 		taskData.IsDone,
 		taskData.DoneDate,
 		taskData.CreatedAt,
+		projectId,
+		taskData.UserId,
 	)
 	task := models.Task{}
 	if err := row.Scan(
@@ -358,7 +362,7 @@ func (r *TaskRepository) Update(userId, taskId int64, req models.UpdateTaskReque
 		return err
 	}
 	if rowsAffected == 0 {
-		return errors.New("task not found")
+		return sql.ErrNoRows
 	}
 	return nil
 }
@@ -374,9 +378,19 @@ func (r *TaskRepository) Delete(userId, taskId int64) error {
 		return err
 	}
 	if rowsAffected == 0 {
-		return errors.New("task not found")
+		return sql.ErrNoRows
 	}
 	return nil
+}
+
+func (r *TaskRepository) DeleteByProject(userId int64, nanoid string, db database.DBTX) error {
+	_, err := db.Exec(`
+		DELETE FROM tasks
+		WHERE project_id IN (
+			SELECT project_id FROM projects WHERE public_id = ? AND user_id = ?
+		)
+	`, nanoid, userId)
+	return err
 }
 
 func (r *TaskRepository) GetTaskStatsByUserID(userID int64, offset, inverseOffset string) (*models.TaskStats, error) {

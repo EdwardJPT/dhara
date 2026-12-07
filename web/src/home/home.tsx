@@ -2,8 +2,12 @@ import { render } from "preact";
 import { useSignal, useComputed, Signal, useSignalEffect } from "@preact/signals";
 
 import { ProjectsDisplay, useProjectDisplay } from "./home.projects";
+import { FocusDisplay } from "./home.focus";
+import { TaskDetails } from "./home.task";
 import { TaskDisplay } from "./home.tasks";
-import { UnsortedDisplay } from "./home.unsorted";
+import { UnsortedDisplay, addUnsortedTask } from "./home.unsorted";
+import type { CreateUnsortedTask } from "./home.unsorted";
+import { useHomeTaskActions } from "./task-actions";
 import { ErrorMessage } from "../components/error_messages";
 
 import {
@@ -25,6 +29,9 @@ interface BackEndData {
 }
 
 interface AppProps extends BackEndData { }
+
+const homeViews = { projects: "Projects", focus: "Focus" } as const;
+type HomeView = keyof typeof homeViews;
 
 export type TaskPriorityValue =
   (typeof TaskFiltersPriority)[keyof typeof TaskFiltersPriority];
@@ -56,9 +63,21 @@ function loadDemoData<T>(key: string, backendData: T, isDemo: boolean): T {
       console.error("Error parsing " + key, e);
     }
   }
-  localStorage.setItem(key, JSON.stringify(backendData));
   return backendData;
 }
+
+// Helper function to load filters
+const getInitialFilters = (): TaskFilters => {
+  const storedFilters = localStorage.getItem("taskFilters");
+  if (storedFilters) {
+    try {
+      return JSON.parse(storedFilters);
+    } catch (e) {
+      console.error("No stored task filters from LocalStorage", e);
+    }
+  }
+  return defaultTaskFilters;
+};
 
 function App({
   projectList,
@@ -67,6 +86,20 @@ function App({
   goalList,
   isDemo = false,
 }: AppProps) {
+  const viewKey = "homeView";
+  const pinKey = "homeFocusTask";
+  const activeView = useSignal<HomeView>(localStorage.getItem(viewKey) === "focus" ? "focus" : "projects");
+  const pinnedTaskId = useSignal<number | null>(Number(localStorage.getItem(pinKey)) || null);
+
+  const selectView = (view: HomeView) => {
+    activeView.value = view;
+    localStorage.setItem(viewKey, view);
+  };
+  const pinTask = (taskId: number) => {
+    pinnedTaskId.value = taskId;
+    localStorage.setItem(pinKey, String(taskId));
+  };
+
   // Goals Section
   const goals = useSignal(loadDemoData("demo_goals", goalList, isDemo));
   useSignalEffect(() => {
@@ -104,7 +137,6 @@ function App({
   // Projects Sections
   const projects = useSignal(loadDemoData("demo_projects", projectList, isDemo));
   useSignalEffect(() => {
-    // Explicitly reading .value outside the condition forces Preact to track it
     const currentProjects = projects.value;
     if (isDemo) {
       localStorage.setItem("demo_projects", JSON.stringify(currentProjects));
@@ -115,19 +147,10 @@ function App({
 
   // projectObj is an object of { project_id: project_title } so we can access
   // project.project_title from task.project_id
-  const projectIdArr = projects.value.map((project) => project.project_id);
   const projectObj = useComputed(() => {
-    // the backend always return empty string in case of query failure, etc,
-    // but keeping this for safety
-    const projectObj: { [K in (typeof projectIdArr)[number]]: string } = {};
-    // if empty array return empty projectObj
-    if (!projects.value) return projectObj;
-    const len = projects.value.length;
-    for (let i = 0; i < len; i++) {
-      projectObj[projects.value[i].project_id] =
-        projects.value[i].project_title;
-    }
-    return projectObj;
+    const titles: Record<number, string> = {};
+    for (const project of projects.value) titles[project.project_id] = project.project_title;
+    return titles;
   });
 
   // Tasks Sections
@@ -139,40 +162,31 @@ function App({
     }
   });
 
-  // Helper function to load filters
-  const getInitialFilters = (): TaskFilters => {
-    const storedFilters = localStorage.getItem("taskFilters");
-    if (storedFilters) {
-      try {
-        return JSON.parse(storedFilters);
-      } catch (e) {
-        console.error("No stored task filters from LocalStorage", e);
-      }
-    }
-    return defaultTaskFilters;
-  };
-  // all the filters for tasks shown in task list
+  // All the filters for tasks shown in task list
   const taskFilters: Signal<TaskFilters> = useSignal(getInitialFilters());
   // Sync back to Local Storage whenever taskFilters.value changes
   useSignalEffect(() => {
     localStorage.setItem("taskFilters", JSON.stringify(taskFilters.value));
   });
-
+  // Effect for when we click a project, but then back to show all projects
+  // this way, we keep the all other task filters to be the same and not reseting
+  // them back to default value
   useSignalEffect(() => {
     const selectedProject = taskFilters.value.selectedProject;
     if (selectedProject === ALL) return;
 
-    const isShown = projectDisplay.shownProjects.value.some(
+    const isInScope = projectDisplay.scopeProjects.value.some(
       project => project.project_id === Number(selectedProject)
     );
 
-    if (!isShown) {
+    if (!isInScope) {
       taskFilters.value = {
         ...taskFilters.value,
         selectedProject: ALL,
       };
     }
   });
+  const selectedProject = useComputed(() => taskFilters.value.selectedProject);
 
   // setter for the selected project
   const setSelectedProject = (projectId: number | string) => {
@@ -211,6 +225,15 @@ function App({
     projects.value = projects.value.map(updateProject);
   };
 
+  const taskActions = useHomeTaskActions(tasks, setProjects, isDemo);
+  const detailsTaskId = useSignal<number | null>(null);
+  const detailsTask = useComputed(() => {
+    if (detailsTaskId.value === null) return undefined;
+    return tasks.value.find(task => task.task_id === detailsTaskId.value);
+  })
+  const openTaskDetails = (taskId: number) => { detailsTaskId.value = taskId; };
+  const closeTaskDetails = () => { detailsTaskId.value = null; };
+
   // Unsorted Sections
   const showUnsorted = useSignal(false);
   const unsorteds = useSignal(loadDemoData("demo_unsorteds", unsortedList, isDemo));
@@ -220,6 +243,8 @@ function App({
       localStorage.setItem("demo_unsorteds", JSON.stringify(currentUnsorteds));
     }
   });
+  const createUnsortedTask: CreateUnsortedTask = input => addUnsortedTask(unsorteds, isDemo, input);
+  const openUnsorted = () => { showUnsorted.value = true; };
 
   const unfinishedUnsorted = useComputed(() => {
     let num = 0;
@@ -249,8 +274,7 @@ function App({
   };
 
   return (
-    // Projects Section
-    <div class="mx-auto w-full min-w-0 max-w-6xl">
+    <div class="mx-auto w-full min-w-0 max-w-6xl pb-6">
       {isDemo && (
         <div class="mb-6 flex flex-col items-start justify-between gap-3 rounded-md bg-blue-50 p-4 text-blue-900 shadow-sm border border-blue-200 sm:flex-row sm:items-center">
           <div class="min-w-0">
@@ -266,28 +290,67 @@ function App({
         </div>
       )}
 
-      <ProjectsDisplay
-        projects={projects}
-        displayState={projectDisplay}
-        goals={goals}
-        goalSettings={goalSettings}
-        setSelectedProject={setSelectedProject}
-        showUnsorted={showUnsorted}
-        unfinishedUnsorted={unfinishedUnsorted}
-        isDemo={isDemo}
-      />
+      <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <h1 class="font-sans text-3xl font-bold text-background md:text-4xl">Home</h1>
+        <div role="group" aria-label="Home view" class="inline-flex gap-1 rounded-xl border border-sky-200 bg-sky-50 p-1">
+          {(Object.keys(homeViews) as HomeView[]).map(view => (
+            <button
+              type="button"
+              key={view}
+              aria-pressed={activeView.value === view}
+              aria-controls={`home-${view}`}
+              class={`min-h-11 cursor-pointer rounded-lg px-3 text-sm font-semibold sm:min-h-9 ${activeView.value === view ? "bg-background text-white shadow-sm" : "text-background hover:bg-sky-100"}`}
+              onClick={() => selectView(view)}
+            >
+              {homeViews[view]}
+            </button>
+          ))}
+        </div>
+      </div>
 
-      <div class="mt-5 border-t border-gray-900"></div>
+      <section id="home-projects" aria-label="Projects home" hidden={activeView.value !== "projects"}>
+        <ProjectsDisplay
+          projects={projects}
+          displayState={projectDisplay}
+          goals={goals}
+          goalSettings={goalSettings}
+          setSelectedProject={setSelectedProject}
+          showUnsorted={showUnsorted}
+          unfinishedUnsorted={unfinishedUnsorted}
+          isDemo={isDemo}
+        />
 
-      <TaskDisplay
-        tasks={tasks}
-        shownProjects={projectDisplay.shownProjects}
-        taskFilters={taskFilters}
-        projectObj={projectObj}
-        setProjects={setProjects}
-        setErrorMessage={setErrorMessage}
-        isDemo={isDemo}
-      />
+        <div class="mt-5 border-t border-gray-900"></div>
+
+        <TaskDisplay
+          tasks={tasks}
+          shownProjects={projectDisplay.shownProjects}
+          taskFilters={taskFilters}
+          projectObj={projectObj}
+          actions={taskActions}
+          openTaskDetails={openTaskDetails}
+          setErrorMessage={setErrorMessage}
+        />
+
+        <div id="form-container" class="flex items-center justify-center"></div>
+      </section>
+
+      <section id="home-focus" aria-label="Focus home" hidden={activeView.value !== "focus"}>
+        <FocusDisplay
+          tasks={tasks}
+          scopeProjects={projectDisplay.scopeProjects}
+          selectedProject={selectedProject}
+          setSelectedProject={setSelectedProject}
+          projectTitles={projectObj}
+          pinnedTaskId={pinnedTaskId}
+          pinTask={pinTask}
+          actions={taskActions}
+          openTaskDetails={openTaskDetails}
+          setErrorMessage={setErrorMessage}
+          createUnsortedTask={createUnsortedTask}
+          openUnsorted={openUnsorted}
+        />
+      </section>
 
       {showUnsorted.value && (
         <UnsortedDisplay
@@ -295,8 +358,21 @@ function App({
           showUnsorted={showUnsorted}
           projects={projects}
           tasks={tasks}
+          createUnsortedTask={createUnsortedTask}
           setErrorMessage={setErrorMessage}
           isDemo={isDemo}
+        />
+      )}
+
+      {detailsTask.value && (
+        <TaskDetails
+          key={detailsTask.value.task_id}
+          task={detailsTask.value}
+          project={projects.value.find(
+            project => project.project_id === detailsTask.value?.project_id
+          )}
+          actions={taskActions}
+          onClose={closeTaskDetails}
         />
       )}
 
@@ -306,9 +382,6 @@ function App({
           setErrorMessage={setErrorMessage}
         />
       )}
-
-      {/* Div container for the form to add project */}
-      <div id="form-container" class="flex items-center justify-center"></div>
     </div>
   );
 }

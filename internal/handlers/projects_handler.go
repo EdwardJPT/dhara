@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"html/template"
 	"log"
 	"net/http"
@@ -31,8 +32,9 @@ func NewProjectsHandler(projectService *service.ProjectService, goalService *ser
 func (h *ProjectsHandler) ProjectsPage(w http.ResponseWriter, r *http.Request) {
 	// Get user info from context
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
 		log.Println("Parse user_id error:", err)
 		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
 		return
@@ -42,14 +44,14 @@ func (h *ProjectsHandler) ProjectsPage(w http.ResponseWriter, r *http.Request) {
 	projects, err := h.projectService.GetUserProjects(userId)
 	if err != nil {
 		log.Println("Query projects error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load your projects. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
 	goals, err := h.goalService.GetUserGoals(userId)
 	if err != nil {
 		log.Println("Query goals error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load your goals. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
@@ -64,8 +66,14 @@ func (h *ProjectsHandler) ProjectsPage(w http.ResponseWriter, r *http.Request) {
 		GoalsJSON:    template.JS(toJSON(goals)),
 	}
 
-	if err := h.templates.ExecuteTemplate(w, "projects", data); err != nil {
+	var body bytes.Buffer
+	if err := h.templates.ExecuteTemplate(&body, "projects", data); err != nil {
 		log.Println("Template execute error:", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }

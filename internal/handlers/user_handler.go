@@ -1,12 +1,14 @@
 package handlers
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
 	"html/template"
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	errs "tasksmanagement/internal/errors"
 	"tasksmanagement/internal/models"
@@ -14,6 +16,7 @@ import (
 	"tasksmanagement/internal/utils"
 
 	"github.com/go-chi/jwtauth/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type UserHandler struct {
@@ -43,10 +46,16 @@ type authResponse struct {
 }
 
 func (h *UserHandler) render(w http.ResponseWriter, name string, data any, httpCode int) {
-	w.WriteHeader(httpCode)
-	if err := h.templates.ExecuteTemplate(w, name, data); err != nil {
+	var body bytes.Buffer
+	if err := h.templates.ExecuteTemplate(&body, name, data); err != nil {
 		log.Println("Template execute error:", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(httpCode)
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }
 
@@ -70,12 +79,19 @@ func (h *UserHandler) SignIn(w http.ResponseWriter, r *http.Request) {
 		Password: r.FormValue("password"),
 		Remember: r.FormValue("remember") == "on",
 	}
+	if formData.Username == "" || formData.Password == "" {
+		h.render(w, index, authResponse{Message: "Please enter your username and password"}, http.StatusBadRequest)
+		return
+	}
 
 	token, err := h.service.SignIn(formData)
 	if err != nil {
-		// Log error internally if needed, but show generic message to user
 		log.Printf("SignIn failed: %v", err)
-		h.render(w, index, authResponse{Message: "Invalid credentials"}, http.StatusUnauthorized)
+		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+			h.render(w, index, authResponse{Message: "Invalid credentials"}, http.StatusUnauthorized)
+			return
+		}
+		h.render(w, index, authResponse{Message: "Failed to sign in. Please try again."}, http.StatusInternalServerError)
 		return
 	}
 
@@ -97,10 +113,25 @@ func (h *UserHandler) SignUp(w http.ResponseWriter, r *http.Request) {
 		Password:        r.FormValue("password"),
 		ConfirmPassword: r.FormValue("confirm_password"),
 	}
+	if strings.TrimSpace(formData.Username) == "" {
+		h.render(w, signup, authResponse{Message: "Username is required"}, http.StatusBadRequest)
+		return
+	}
 
 	err := h.service.SignUp(formData)
 	if err != nil {
-		h.render(w, signup, authResponse{Message: err.Error()}, http.StatusBadRequest)
+		log.Printf("SignUp failed: %v", err)
+		if errors.Is(err, errs.ErrInvalidEmailFormat) || errors.Is(err, errs.ErrPasswordTooShort) ||
+			errors.Is(err, errs.ErrPasswordsMismatch) || errors.Is(err, errs.ErrUsernameOrEmailTaken) ||
+			errors.Is(err, bcrypt.ErrPasswordTooLong) {
+			message := err.Error()
+			if errors.Is(err, bcrypt.ErrPasswordTooLong) {
+				message = "Password is too long. Please use a shorter password."
+			}
+			h.render(w, signup, authResponse{Message: message}, http.StatusBadRequest)
+			return
+		}
+		h.render(w, signup, authResponse{Message: "Failed to create your account. Please try again."}, http.StatusInternalServerError)
 		return
 	}
 
@@ -115,8 +146,9 @@ func (h *UserHandler) SignOut(w http.ResponseWriter, r *http.Request) {
 func (h *UserHandler) AccountPage(w http.ResponseWriter, r *http.Request) {
 	// Get user info from context
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
 		log.Println("Parse user_id error:", err)
 		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
 		return
@@ -124,11 +156,12 @@ func (h *UserHandler) AccountPage(w http.ResponseWriter, r *http.Request) {
 
 	user, err := h.service.GetAccount(userId)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			http.Error(w, "User not found", http.StatusNotFound)
+		if errors.Is(err, sql.ErrNoRows) {
+			renderNotFound(w, "We couldn’t find your account. Please sign in again.")
 			return
 		}
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		log.Println("Query account error:", err)
+		http.Error(w, "Failed to load your account. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
@@ -155,8 +188,9 @@ func (h *UserHandler) EditAccountForm(w http.ResponseWriter, r *http.Request) {
 func (h *UserHandler) EditAccount(w http.ResponseWriter, r *http.Request) {
 	// Get user info from context
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
 		log.Println("Parse user_id error:", err)
 		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
 		return
@@ -179,14 +213,17 @@ func (h *UserHandler) EditAccount(w http.ResponseWriter, r *http.Request) {
 	err = h.service.UpdateAccount(userId, formData)
 	if err != nil {
 		log.Printf("Error updating profile: %v", err)
+		if errors.Is(err, sql.ErrNoRows) {
+			h.render(w, "edit_account_form", editAccountResponse{Message: "Your account is no longer available. Please sign in again."}, http.StatusNotFound)
+			return
+		}
 
 		// Catch all our specific validation errors
 		if errors.Is(err, errs.ErrNoFieldsToUpdate) ||
 			errors.Is(err, errs.ErrUsernameTaken) ||
 			errors.Is(err, errs.ErrInvalidEmailFormat) ||
 			errors.Is(err, errs.ErrEmailTaken) ||
-			errors.Is(err, errs.ErrPasswordsMismatch) ||
-			errors.Is(err, errs.ErrPasswordHashingFailed) {
+			errors.Is(err, errs.ErrPasswordsMismatch) {
 
 			// if we return http.StatusBadRequest, the htmx won't swap the html we sent
 			h.render(w, "edit_account_form", editAccountResponse{Message: err.Error()}, http.StatusOK)

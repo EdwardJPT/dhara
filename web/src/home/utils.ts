@@ -17,7 +17,11 @@ function isContainMonthsName(str: string) {
     return (monthNames as readonly string[]).includes(str.split(" ")[0]);
 }
 
-export function filterTasks(tasks: Task[], filters: TaskFilters, todayStr: string): Task[] {
+export function filterTasks(
+    tasks: Task[],
+    filters: TaskFilters,
+    todayStr: string,
+): Task[] {
     let result = tasks;
     const todayDate = new Date(todayStr);
 

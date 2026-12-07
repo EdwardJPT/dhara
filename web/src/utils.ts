@@ -228,6 +228,53 @@ export function formattingDateObj(dateObj: Date): string {
 }
 
 /**
+ * Keeps date-only credited days; interprets SQLite timestamps as UTC before
+ * deriving the browser's local calendar date.
+ * 
+ * @param value - The date string or SQLite timestamp to process.
+ * @returns A string representing the local calendar date (e.g., "YYYY-MM-DD").
+ */
+export function habitDateKey(value: string): string {
+    if (!value || value.length === 10) return value;
+    const timestamp = value.includes(" ") ? value.replace(" ", "T") + "Z" : value;
+    return formattingDateObj(new Date(timestamp));
+}
+
+/**
+ * Parses SQLite timestamps as UTC and preserves explicit timezones in ISO datetimes.
+ *
+ * @param value - The SQLite timestamp or ISO datetime string to parse.
+ * @returns A Date object, or null if the value is missing or invalid.
+ */
+export function parseUTCDateTime(value?: string): Date | null {
+    const timestamp = value?.replace(" ", "T");
+    if (!timestamp) return null;
+
+    const date = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp)
+        ? timestamp
+        : `${timestamp}Z`);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Formats a Date object in the browser's local timezone, including seconds and timezone.
+ *
+ * @param date - The Date object to format.
+ * @returns A string containing the local date, time, and timezone.
+ */
+export function formattingDateTime(date: Date): string {
+    return date.toLocaleString("en-GB", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        timeZoneName: "short",
+    });
+}
+
+/**
  * Converts a UNIX timestamp (in seconds) into a "YYYY-MM-DD" formatted string.
  * 
  * @param unixSeconds - The UNIX timestamp in seconds.

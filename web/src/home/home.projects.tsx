@@ -205,7 +205,9 @@ export function useProjectDisplay(
     },
   }), []);
 
-  const shownProjects = useComputed(() => {
+  // scopeProjects is the list of projects we can choose in the Focus view mode.
+  // The list skips hidden projects and follows the selected goal when Goals is on.
+  const scopeProjects = useComputed(() => {
     let result = projects.value.filter(project => !project.hide);
 
     // filter by the selected goal while Goals is enabled.
@@ -224,6 +226,16 @@ export function useProjectDisplay(
       }
     }
 
+    return result;
+  });
+
+  // shownProjects is the list of project cards shown in the Projects view mode.
+  // It starts with scopeProjects. The status filter decides which cards appear.
+  // The current sort setting or manual drag order decides where each card appears.
+  // When no single project is selected, the Projects task list uses these projects too.
+  const shownProjects = useComputed(() => {
+    let result = scopeProjects.value;
+
     // filter based on finish status
     if (projectFilter.value !== ProjectFilters.ALL) {
       if (projectFilter.value === ProjectFilters.Unfinished) {
@@ -241,12 +253,14 @@ export function useProjectDisplay(
     // when the projects is after sorted manually with drag and drop
     if (projectSorter.value === ProjectSorter.Skip) {
       const projectMap = new Map(result.map(p => [p.project_id, p]));
-
-      return projectsIdsOrder.value.length !== 0
-        ? projectsIdsOrder.value
-          .map(id => projectMap.get(id))
-          .filter((p): p is Project => p !== undefined)
-        : result;
+      const ordered = projectsIdsOrder.value
+        .map(id => projectMap.get(id))
+        .filter((p): p is Project => p !== undefined);
+      // Append projects created after the order was saved (e.g. via the HTMX
+      // + New Project form), so they show up at the end instead of being
+      // silently dropped by the stored order.
+      const known = new Set(ordered.map(p => p.project_id));
+      return ordered.concat(result.filter(p => !known.has(p.project_id)));
     }
 
     // sort the projects
@@ -254,7 +268,7 @@ export function useProjectDisplay(
     return [...result].sort(sortFunctions[projectSorter.value]);
   });
 
-  return { shownProjects, projectFilter, projectSorter, projectsIdsOrder };
+  return { scopeProjects, shownProjects, projectFilter, projectSorter, projectsIdsOrder };
 }
 
 export function ProjectsDisplay({
@@ -457,12 +471,15 @@ export function ProjectsDisplay({
                 }}
               />
               <select
+                // Bind the persisted signal value so the select survives page
+                // refreshes; show the disabled placeholder when unfiltered.
+                value={projectFilter.value === ProjectFilters.ALL ? "" : projectFilter.value}
                 onChange={e => projectFilter.value = e.currentTarget.value as FilterValue}
                 id="tasksFilterStatus"
                 name="tasksFilterStatus"
                 class="min-w-0 flex-1 cursor-pointer bg-transparent text-center text-nowrap text-ellipsis outline-none"
               >
-                <option selected disabled>Filter</option>
+                <option value="" disabled>Filter</option>
                 <option value={ProjectFilters.ALL}>All</option>
                 <option value={ProjectFilters.Unfinished}>Unfinished</option>
                 <option value={ProjectFilters.Finished}>Finished</option>
@@ -486,12 +503,15 @@ export function ProjectsDisplay({
                 }}
               />
               <select
+                // Bind the persisted signal value so the select survives page
+                // refreshes; show the disabled placeholder when not sorting.
+                value={projectSorter.value}
                 onChange={e => projectSorter.value = e.currentTarget.value as SortValue}
                 id="projectsFilterPriority"
                 name="projectsFilterPriority"
                 class="min-w-0 flex-1 cursor-pointer bg-transparent px-2 py-3 text-center text-nowrap text-ellipsis outline-none md:w-35"
               >
-                <option value={ProjectSorter.Skip} disabled selected>
+                <option value={ProjectSorter.Skip} disabled>
                   Sort by
                 </option>
                 <option value={ProjectSorter.DueDateAsc}>

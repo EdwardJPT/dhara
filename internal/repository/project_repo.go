@@ -17,6 +17,12 @@ func NewProjectRepository(db *sql.DB) *ProjectRepository {
 	return &ProjectRepository{db: db}
 }
 
+func (r *ProjectRepository) Delete(userId int64, nanoid string, db database.DBTX) (int64, error) {
+	var projectId int64
+	err := db.QueryRow(`DELETE FROM projects WHERE public_id = ? AND user_id = ? RETURNING project_id`, nanoid, userId).Scan(&projectId)
+	return projectId, err
+}
+
 func (r *ProjectRepository) GetUserProjects(userId int64) ([]models.Project, error) {
 	query := `
 		SELECT * FROM projects
@@ -200,7 +206,10 @@ func (r *ProjectRepository) Update(userId, projectId int64, req models.EditProje
 	if err != nil {
 		return err
 	}
-	if rowAffected != 1 {
+	if rowAffected == 0 {
+		return sql.ErrNoRows
+	}
+	if rowAffected > 1 {
 		return errors.New("updated project more than 1 rows")
 	}
 	return nil

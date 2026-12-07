@@ -24,8 +24,11 @@ func NewGoalHandler(goalService *service.GoalService) *GoalHandler {
 }
 
 func (h *GoalHandler) AddGoal(w http.ResponseWriter, r *http.Request) {
-	userId, ok := goalUserID(w, r)
-	if !ok {
+	_, claims, _ := jwtauth.FromContext(r.Context())
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 
@@ -44,8 +47,11 @@ func (h *GoalHandler) AddGoal(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *GoalHandler) EditGoal(w http.ResponseWriter, r *http.Request) {
-	userId, ok := goalUserID(w, r)
-	if !ok {
+	_, claims, _ := jwtauth.FromContext(r.Context())
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 	goalId, ok := goalURLID(w, r)
@@ -65,8 +71,11 @@ func (h *GoalHandler) EditGoal(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *GoalHandler) DeleteGoal(w http.ResponseWriter, r *http.Request) {
-	userId, ok := goalUserID(w, r)
-	if !ok {
+	_, claims, _ := jwtauth.FromContext(r.Context())
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 	goalId, ok := goalURLID(w, r)
@@ -78,17 +87,6 @@ func (h *GoalHandler) DeleteGoal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	utils.SuccessResponse(w, http.StatusOK, nil, "")
-}
-
-func goalUserID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	_, claims, _ := jwtauth.FromContext(r.Context())
-	userIDStr, ok := claims["user_id"].(string)
-	userId, err := strconv.ParseInt(userIDStr, 10, 64)
-	if !ok || err != nil || userId <= 0 {
-		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
-		return 0, false
-	}
-	return userId, true
 }
 
 func goalURLID(w http.ResponseWriter, r *http.Request) (int64, bool) {

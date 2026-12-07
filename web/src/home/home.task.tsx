@@ -1,30 +1,62 @@
-import { Signal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
 
-import { TasksWithProject } from "./types";
+import type { Project, Task } from "./types";
+import type { HomeTaskActions } from "./task-actions";
 import { formattingDateObj, todayUserTimeZone } from "../utils";
 
-interface TaskDetailsProps {
-  taskSignal: Signal<TasksWithProject | null>;
+export const taskTitleClass = "text-[0.9375rem]/6 font-medium text-[#27354a] wrap-anywhere sm:text-[1.0625rem]/7";
+export const taskDescriptionClass = "text-[0.8125rem]/5 text-gray-600 wrap-anywhere sm:text-[0.9375rem]/6";
+
+interface TaskStatusCheckboxProps {
+  task: Task;
+  actions: HomeTaskActions;
   setErrorMessage: (message: string) => void;
-  isDemo: boolean;
+  class: string;
+  id?: string;
+}
+
+export function TaskStatusCheckbox({ task, actions, setErrorMessage, id, class: className }: TaskStatusCheckboxProps) {
+  return (
+    <input
+      type="checkbox"
+      id={id}
+      class={className}
+      checked={task.is_done}
+      aria-label={`Mark task "${task.task_title}" as ${task.is_done ? "incomplete" : "complete"}`}
+      aria-disabled={actions.pendingTasks.value.has(task.task_id)}
+      onClick={event => event.stopPropagation()}
+      onChange={async (event) => {
+        const input = event.currentTarget;
+        const checked = input.checked;
+        input.checked = task.is_done;
+        try {
+          await actions.setTaskStatus(task.task_id, checked);
+        } catch (error) {
+          setErrorMessage(error instanceof Error ? error.message : "Could not update the task.");
+        }
+      }}
+    />
+  );
+}
+
+interface TaskDetailsProps {
+  task: Task;
+  project: Project | undefined;
+  actions: HomeTaskActions;
+  onClose: () => void;
 }
 
 const today = todayUserTimeZone();
 
-export function TaskDetails({ taskSignal, setErrorMessage, isDemo }: TaskDetailsProps) {
-  // If this component is called, the value of taskSignal won't ever be null
-  // we do it to please typescript
-  const task = taskSignal.value ?? ({} as TasksWithProject);
-
+export function TaskDetails({ task, project, actions, onClose }: TaskDetailsProps) {
+  const [error, setError] = useState("");
   const [formData, setFormData] = useState({
-    task_id: task.task_id,
     task_title: task.task_title,
     task_desc: task.task_desc,
-    task_priority: task.task_priority,
-    task_due_date: task.task_due_date,
-    task_is_done: task.task_is_done,
-    task_done_date: task.task_done_date,
+    task_priority: task.priority,
+    task_due_date: task.due_date,
+    task_is_done: task.is_done,
+    task_done_date: task.done_date,
   });
 
   const handleChange = (e: Event) => {
@@ -55,96 +87,33 @@ export function TaskDetails({ taskSignal, setErrorMessage, isDemo }: TaskDetails
   const submitEditTask = async (e: Event) => {
     e.preventDefault();
 
-    // Handle demo mode early and exit
-    if (isDemo) {
-      // Update database (localStorage demo_tasks)
-      const storedTasksStr = localStorage.getItem("demo_tasks");
-      if (storedTasksStr) {
-        try {
-          const storedTasks = JSON.parse(storedTasksStr);
-          const updatedTasks = storedTasks.map((t: any) =>
-            t.task_id === formData.task_id
-              ? {
-                ...t,
-                task_title: formData.task_title,
-                task_desc: formData.task_desc,
-                priority: formData.task_priority,
-                due_date: formData.task_due_date,
-                is_done: formData.task_is_done,
-                done_date: formData.task_done_date,
-              }
-              : t
-          );
-          localStorage.setItem("demo_tasks", JSON.stringify(updatedTasks));
-        } catch (err) {
-          console.error("Error updating demo_tasks in localStorage", err);
-        }
-      }
-
-      // Update database (localStorage demo_projects) if completion status changed
-      if (task.task_is_done !== formData.task_is_done) {
-        const storedProjectsStr = localStorage.getItem("demo_projects");
-        if (storedProjectsStr) {
-          try {
-            const storedProjects = JSON.parse(storedProjectsStr);
-            const updatedProjects = storedProjects.map((p: any) =>
-              p.project_title === task.project_title
-                ? {
-                  ...p,
-                  to_dos_done: formData.task_is_done
-                    ? p.to_dos_done + 1
-                    : p.to_dos_done - 1,
-                }
-                : p
-            );
-            localStorage.setItem("demo_projects", JSON.stringify(updatedProjects));
-          } catch (err) {
-            console.error("Error updating demo_projects in localStorage", err);
-          }
-        }
-      }
-      // Reload page to reflect changes from localStorage
-      window.location.reload();
-      return;
-    }
-
+    setError("");
     try {
-      const response = await fetch(`/task/${formData.task_id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          task_title: formData.task_title,
-          task_desc: formData.task_desc,
-          task_priority: formData.task_priority,
-          task_due_date: formData.task_due_date,
-          task_is_done: formData.task_is_done,
-          task_done_date: formData.task_done_date,
-        }),
+      const saved = await actions.saveTask(task.task_id, {
+        task_title: formData.task_title,
+        task_desc: formData.task_desc,
+        priority: formData.task_priority,
+        due_date: formData.task_due_date,
+        is_done: formData.task_is_done,
+        done_date: formData.task_done_date,
       });
-      // if cookie failed
-      if (response.redirected) {
-        window.location.replace(response.url);
-      }
-      const data = await response.json();
-      // ?TODO: Too lazy to make it responsive for now, make it to reload instead
-      if (data.success) window.location.reload();
-      if (!data.success) setErrorMessage(data.message);
+      if (saved) onClose();
     } catch (error) {
-      console.error("Error:", error);
+      setError(error instanceof Error ? error.message : "Could not save the task.");
     }
   };
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      taskSignal.value = null;
+      onClose();
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, []);
+  }, [onClose]);
 
   return (
     <form
@@ -157,7 +126,7 @@ export function TaskDetails({ taskSignal, setErrorMessage, isDemo }: TaskDetails
 
       <span
         class="absolute top-2 right-2 flex h-11 w-11 items-center justify-center cursor-pointer text-2xl font-extrabold text-white sm:top-5 sm:right-5 sm:h-auto sm:w-auto"
-        onClick={() => (taskSignal.value = null)}
+        onClick={onClose}
       >
         &#x2715;
       </span>
@@ -168,9 +137,9 @@ export function TaskDetails({ taskSignal, setErrorMessage, isDemo }: TaskDetails
           <h3 class="mb-1 text-lg font-semibold text-gray-800">Project</h3>
           <div className="flex flex-row flex-wrap items-center gap-y-1">
             <h2 class="min-w-0 text-xl font-bold text-background wrap-anywhere">
-              {task.project_title}
+              {project?.project_title}
             </h2>
-            {task.project_priority && (
+            {project?.priority && (
               <span class="ml-1 inline-block rounded bg-blue-100 px-2 py-1 text-xs font-medium text-background">
                 Priority Project
               </span>
@@ -273,7 +242,7 @@ export function TaskDetails({ taskSignal, setErrorMessage, isDemo }: TaskDetails
                 name="task_is_done"
                 checked={formData.task_is_done}
                 onChange={handleChange}
-                class="h-6 w-6 shrink-0 rounded text-blue-600 focus:ring-blue-500 sm:h-4 sm:w-4"
+                class="h-4 w-4 shrink-0 rounded text-blue-600 focus:ring-blue-500"
               />
               {formData.task_is_done
                 ? <label for="task-complete-button" class="ml-2 text-gray-800 cursor-pointer">The task is complete.</label>
@@ -301,10 +270,13 @@ export function TaskDetails({ taskSignal, setErrorMessage, isDemo }: TaskDetails
           </div>
         </div>
 
+        {error && <p class="mt-4 text-sm text-red-700" role="alert">{error}</p>}
+
         {/* Action Buttons */}
         <div class="mt-6 flex shrink-0 justify-end space-x-3 pb-2">
           <button
             type="submit"
+            disabled={actions.pendingTasks.value.has(task.task_id)}
             class="min-h-11 w-full rounded-md bg-blue-600 px-4 py-2 text-white cursor-pointer hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none sm:min-h-0 sm:w-auto"
           >
             Save Changes

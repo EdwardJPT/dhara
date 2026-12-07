@@ -1,11 +1,15 @@
 package handlers
 
 import (
+	"database/sql"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
+	errs "tasksmanagement/internal/errors"
 	"tasksmanagement/internal/models"
 	"tasksmanagement/internal/service"
 	"tasksmanagement/internal/utils"
@@ -27,15 +31,16 @@ func NewTaskHandler(service *service.TaskService) *TaskHandler {
 func (h *TaskHandler) PatchTaskStatus(w http.ResponseWriter, r *http.Request) {
 	taskIDStr := chi.URLParam(r, "id")
 	taskId, err := strconv.ParseInt(taskIDStr, 10, 64)
-	if err != nil {
+	if err != nil || taskId <= 0 {
 		utils.ErrorResponse(w, http.StatusBadRequest, err, "Invalid task ID")
 		return
 	}
 
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Unauthorized request")
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 
@@ -47,7 +52,11 @@ func (h *TaskHandler) PatchTaskStatus(w http.ResponseWriter, r *http.Request) {
 	req.TaskId = taskId
 
 	if err := h.service.UpdateTaskStatus(req, userId); err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Update task status error")
+		if errors.Is(err, sql.ErrNoRows) {
+			utils.ErrorResponse(w, http.StatusNotFound, err, "Task is not found")
+			return
+		}
+		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Failed to update task status. Please try again.")
 		return
 	}
 
@@ -57,15 +66,16 @@ func (h *TaskHandler) PatchTaskStatus(w http.ResponseWriter, r *http.Request) {
 func (h *TaskHandler) PatchTaskDueDate(w http.ResponseWriter, r *http.Request) {
 	taskIDStr := chi.URLParam(r, "id")
 	taskId, err := strconv.ParseInt(taskIDStr, 10, 64)
-	if err != nil {
+	if err != nil || taskId <= 0 {
 		utils.ErrorResponse(w, http.StatusBadRequest, err, "Invalid task ID")
 		return
 	}
 
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Unauthorized request")
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 
@@ -75,9 +85,19 @@ func (h *TaskHandler) PatchTaskDueDate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.TaskId = taskId
+	if req.TaskDueDate != "" {
+		if _, err := time.Parse("2006-01-02", req.TaskDueDate); err != nil {
+			utils.ErrorResponse(w, http.StatusBadRequest, err, "Invalid due date. Use YYYY-MM-DD.")
+			return
+		}
+	}
 
 	if err := h.service.UpdateTaskDueDate(req, userId); err != nil {
-		utils.ErrorResponse(w, http.StatusBadRequest, err, "Update due date error")
+		if errors.Is(err, sql.ErrNoRows) {
+			utils.ErrorResponse(w, http.StatusNotFound, err, "Task is not found")
+			return
+		}
+		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Failed to update the due date. Please try again.")
 		return
 	}
 
@@ -87,7 +107,7 @@ func (h *TaskHandler) PatchTaskDueDate(w http.ResponseWriter, r *http.Request) {
 func (h *TaskHandler) EditTask(w http.ResponseWriter, r *http.Request) {
 	taskIDStr := chi.URLParam(r, "id")
 	taskId, err := strconv.ParseInt(taskIDStr, 10, 64)
-	if err != nil {
+	if err != nil || taskId <= 0 {
 		utils.ErrorResponse(w, http.StatusBadRequest, err, "Invalid task ID")
 		return
 	}
@@ -99,15 +119,22 @@ func (h *TaskHandler) EditTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Unauthorized request")
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 
 	if err := h.service.EditTask(userId, taskId, req); err != nil {
-		message := fmt.Sprintf("Edit task error: %v", err)
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, message)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			utils.ErrorResponse(w, http.StatusNotFound, err, "Task is not found")
+		case errors.Is(err, errs.ErrEmptyTaskTitle), errors.Is(err, errs.ErrInvalidTaskDueDate), errors.Is(err, errs.ErrInvalidTaskDoneDate):
+			utils.ErrorResponse(w, http.StatusBadRequest, err, err.Error())
+		default:
+			utils.ErrorResponse(w, http.StatusInternalServerError, err, "Failed to update the task. Please try again.")
+		}
 		return
 	}
 
@@ -117,20 +144,25 @@ func (h *TaskHandler) EditTask(w http.ResponseWriter, r *http.Request) {
 func (h *TaskHandler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 	taskIDStr := chi.URLParam(r, "id")
 	taskId, err := strconv.ParseInt(taskIDStr, 10, 64)
-	if err != nil {
+	if err != nil || taskId <= 0 {
 		utils.ErrorResponse(w, http.StatusBadRequest, err, "Invalid task ID")
 		return
 	}
 
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Unauthorized request")
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 
 	if err := h.service.DeleteTask(userId, taskId); err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Delete task error")
+		if errors.Is(err, sql.ErrNoRows) {
+			utils.ErrorResponse(w, http.StatusNotFound, err, "Task is not found")
+			return
+		}
+		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Failed to delete the task. Please try again.")
 		return
 	}
 
@@ -141,9 +173,10 @@ func (h *TaskHandler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 
 func (h *TaskHandler) CreateUnsortedTask(w http.ResponseWriter, r *http.Request) {
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Unauthorized request")
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 
@@ -153,27 +186,33 @@ func (h *TaskHandler) CreateUnsortedTask(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	if strings.TrimSpace(req.UnsortedTitle) == "" {
+		utils.ErrorResponse(w, http.StatusBadRequest, nil, "Task title is required")
+		return
+	}
+
 	unsortedId, err := h.service.AddUnsortedTask(userId, req)
 	if err != nil {
 		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Failed to create unsorted task")
 		return
 	}
 
-	utils.SuccessResponse(w, http.StatusOK, map[string]int64{"unsorted_id": unsortedId}, "succeed")
+	utils.SuccessResponse(w, http.StatusOK, map[string]int64{"unsorted_id": unsortedId, "user_id": userId}, "succeed")
 }
 
 func (h *TaskHandler) PatchUnsortedTask(w http.ResponseWriter, r *http.Request) {
 	unsortedIDStr := chi.URLParam(r, "id")
 	unsortedId, err := strconv.ParseInt(unsortedIDStr, 10, 64)
-	if err != nil {
+	if err != nil || unsortedId <= 0 {
 		utils.ErrorResponse(w, http.StatusBadRequest, err, "Invalid request body")
 		return
 	}
 
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Unauthorized request")
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 
@@ -185,7 +224,11 @@ func (h *TaskHandler) PatchUnsortedTask(w http.ResponseWriter, r *http.Request) 
 	req.UnsortedId = unsortedId
 
 	if err := h.service.UpdateUnsortedStatus(req, userId); err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Update unsorted status error")
+		if errors.Is(err, sql.ErrNoRows) {
+			utils.ErrorResponse(w, http.StatusNotFound, err, "Unsorted task is not found")
+			return
+		}
+		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Failed to update the unsorted task. Please try again.")
 		return
 	}
 
@@ -195,21 +238,26 @@ func (h *TaskHandler) PatchUnsortedTask(w http.ResponseWriter, r *http.Request) 
 func (h *TaskHandler) DeleteUnsortedTask(w http.ResponseWriter, r *http.Request) {
 	unsortedIDStr := chi.URLParam(r, "id")
 	unsortedId, err := strconv.ParseInt(unsortedIDStr, 10, 64)
-	if err != nil {
+	if err != nil || unsortedId <= 0 {
 		utils.ErrorResponse(w, http.StatusBadRequest, err, "Invalid request body")
 		return
 	}
 
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Unauthorized request")
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 
 	deletedUnsortedId, err := h.service.DeleteUnsortedTask(userId, unsortedId)
 	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Delete query error")
+		if errors.Is(err, sql.ErrNoRows) {
+			utils.ErrorResponse(w, http.StatusNotFound, err, "Unsorted task is not found")
+			return
+		}
+		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Failed to delete the unsorted task. Please try again.")
 		return
 	}
 
@@ -219,15 +267,16 @@ func (h *TaskHandler) DeleteUnsortedTask(w http.ResponseWriter, r *http.Request)
 func (h *TaskHandler) AssignUnsortedTask(w http.ResponseWriter, r *http.Request) {
 	unsortedIDStr := chi.URLParam(r, "id")
 	unsortedId, err := strconv.ParseInt(unsortedIDStr, 10, 64)
-	if err != nil {
+	if err != nil || unsortedId <= 0 {
 		utils.ErrorResponse(w, http.StatusBadRequest, err, "Invalid unsorted ID")
 		return
 	}
 
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Unauthorized request")
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
 		return
 	}
 
@@ -237,14 +286,18 @@ func (h *TaskHandler) AssignUnsortedTask(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	projectId, err := strconv.ParseInt(req.ProjectId, 10, 64)
-	if err != nil {
+	if err != nil || projectId <= 0 {
 		utils.ErrorResponse(w, http.StatusBadRequest, err, "Invalid project ID")
 		return
 	}
 
 	task, err := h.service.AssignUnsortedTask(userId, projectId, unsortedId)
 	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Failed to assign unsorted task to a project")
+		if errors.Is(err, sql.ErrNoRows) {
+			utils.ErrorResponse(w, http.StatusNotFound, err, "Unsorted task or project is not found")
+			return
+		}
+		utils.ErrorResponse(w, http.StatusInternalServerError, err, "Failed to assign the unsorted task. Please try again.")
 		return
 	}
 

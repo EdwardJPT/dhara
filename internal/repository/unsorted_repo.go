@@ -2,7 +2,6 @@ package repository
 
 import (
 	"database/sql"
-	"errors"
 
 	"tasksmanagement/internal/database"
 	"tasksmanagement/internal/models"
@@ -109,7 +108,7 @@ func (r *UnsortedRepository) UpdateStatus(unsortedStatusReq models.UpdateUnsorte
 		return err
 	}
 	if rowsAffected == 0 {
-		return errors.New("unsorted task not found")
+		return sql.ErrNoRows
 	}
 	return nil
 }
