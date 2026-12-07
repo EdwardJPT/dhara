@@ -17,8 +17,9 @@
     // Calculate their exact current offset right now
     const offsetMinutes = -new Date().getTimezoneOffset();
     const sign = offsetMinutes >= 0 ? '+' : '-';
+    const absoluteOffsetMinutes = Math.abs(offsetMinutes);
     const pad = (num) => String(Math.abs(num)).padStart(2, '0');
-    const currentSqliteOffset = `${sign}${pad(Math.floor(offsetMinutes / 60))}:${pad(offsetMinutes % 60)}`;
+    const currentSqliteOffset = `${sign}${pad(Math.floor(absoluteOffsetMinutes / 60))}:${pad(absoluteOffsetMinutes % 60)}`;
     // If the cookie doesn't exist OR if it doesn't match user current location
     // (they traveled!)
     if (!document.cookie.includes(`tz_offset=${currentSqliteOffset}`)) {

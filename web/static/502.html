@@ -2,248 +2,101 @@
 <html lang="en">
 
 <head>
-  <title>502 Bad Gateway</title>
+  <title>502 Bad Gateway | Dhara</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="X-UA-Compatible" content="ie=edge">
-  <link rel="icon" href="/static/images/logo.webp">
+  <meta name="description" content="Dhara is temporarily unavailable. Please wait a moment and try again.">
+  <link rel="icon" href="/static/images/logo.ico">
   <link rel="stylesheet" type="text/css" href="/static/css/output.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    @keyframes gradientBG {
-      0% {
-        background-position: 0% 50%;
-      }
-
-      50% {
-        background-position: 100% 50%;
-      }
-
-      100% {
-        background-position: 0% 50%;
-      }
+    .server-error-page { min-height: 100vh; display: flex; flex-direction: column; color: #334155; background: linear-gradient(to top left, #daddff, #e0f2fe); }
+    .server-error-brand { display: flex; align-items: center; gap: 12px; width: fit-content; margin: 0 auto; color: #1a6582; text-decoration: none; }
+    .server-error-brand img { width: 56px; height: 56px; padding: 6px; border: 1px solid #cbdde5; border-radius: 10px; background: #fff; }
+    .server-error-brand span { font-size: 28px; font-weight: 600; letter-spacing: -1px; }
+    .server-error-main { width: 100%; max-width: 1040px; margin: auto; padding: 48px 24px 24px; }
+    .server-error-card { display: grid; grid-template-columns: 0.9fr 1.1fr; margin-top: 32px; overflow: hidden; border: 1px solid #fff; border-radius: 24px; background: #fff; box-shadow: 0 20px 60px -30px #1a65824d; }
+    .server-error-art { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; border-right: 1px solid #e0edf2; background: linear-gradient(150deg, #eff9fc, #e7eefb); }
+    .server-error-code { font-size: clamp(88px, 10vw, 128px); line-height: 1; font-weight: 800; letter-spacing: -8px; color: #1a6582; }
+    .server-error-content { align-self: center; padding: 56px 40px; }
+    .server-error-label { margin: 0 0 16px; font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #1a6582; }
+    .server-error-content h1 { margin: 0; font-size: clamp(28px, 3.5vw, 40px); line-height: 1.2; font-weight: 700; letter-spacing: -1px; color: #1a6582; }
+    .server-error-message { margin: 20px 0 0; font-size: 15px; line-height: 1.8; color: #64748b; }
+    .server-error-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+    .server-error-action { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 8px; padding: 12px 18px; border: 1px solid #1a6582; border-radius: 8px; font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; color: #fff; background: #1a6582; transition: background-color 150ms, border-color 150ms; }
+    .server-error-action:hover { border-color: #2284aa; background: #2284aa; }
+    .server-error-action-secondary { border-color: #dbe4eb; color: #1a6582; background: #fff; }
+    .server-error-action-secondary:hover { border-color: #b8d3df; background: #eff9fc; }
+    .server-error-action svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .server-error-help { margin-top: 28px; padding-top: 22px; border-top: 1px solid #edf2f7; font-size: 14px; line-height: 1.8; color: #64748b; }
+    .server-error-help a { color: #1a6582; font-weight: 600; text-underline-offset: 3px; text-decoration: underline; }
+    .server-error-page a:focus-visible, .server-error-page button:focus-visible { outline: 3px solid #2284aa; outline-offset: 4px; }
+    @media (max-width: 640px) {
+      .server-error-main { padding: 28px 16px 0; }
+      .server-error-card { grid-template-columns: 1fr; margin-top: 24px; border-radius: 18px; }
+      .server-error-art { padding: 24px 20px; border-right: 0; border-bottom: 1px solid #e0edf2; }
+      .server-error-code { font-size: 80px; letter-spacing: -5px; }
+      .server-error-content { padding: 32px 24px; }
+      .server-error-actions { flex-direction: column; }
     }
-
-    .error-code {}
-
-    .error-title {
-      font-size: 32px;
-      margin-bottom: 20px;
-      font-weight: 600;
-      color: #fff;
-    }
-
-    .error-message {
-      font-size: 18px;
-      line-height: 1.6;
-      color: #e0e0e0;
-      max-width: 600px;
-    }
-
-    .server-container {
-      position: relative;
-      width: 200px;
-      height: 200px;
-    }
-
-    .server {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .server-body {
-      width: 140px;
-      height: 100px;
-      background: #2c3e50;
-      border-radius: 10px;
-      position: relative;
-      box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .server-lights {
-      display: flex;
-      position: absolute;
-      top: 15px;
-      gap: 12px;
-    }
-
-    .light {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: #e74c3c;
-      box-shadow: 0 0 10px #e74c3c;
-      animation: blink 1.5s infinite;
-    }
-
-    .light:nth-child(2) {
-      animation-delay: 0.3s;
-    }
-
-    .light:nth-child(3) {
-      animation-delay: 0.6s;
-    }
-
-    .server-bottom {
-      width: 160px;
-      height: 20px;
-      background: #34495e;
-      border-radius: 0 0 10px 10px;
-      margin-top: -5px;
-      position: relative;
-    }
-
-    .server-bottom::before {
-      content: "";
-      position: absolute;
-      top: -10px;
-      left: 20px;
-      width: 120px;
-      height: 10px;
-      background: #34495e;
-      border-radius: 5px;
-    }
-
-    @keyframes blink {
-
-      0%,
-      100% {
-        opacity: 1;
-      }
-
-      50% {
-        opacity: 0.3;
-      }
-    }
-
-    .suggestions {
-      background: rgba(44, 62, 80, 0.6);
-      padding: 25px;
-      width: 100%;
-      max-width: 550px;
-      margin-bottom: 45px;
-    }
-
-    .suggestions h3 {
-      margin-bottom: 15px;
-      color: whitesmoke;
-      font-size: 22px;
-    }
-
-    .suggestions ul {
-      list-style: none;
-      text-align: left;
-      padding-left: 20px;
-    }
-
-    .suggestions li {
-      margin: 12px 0;
-      padding-left: 25px;
-      position: relative;
-      color: #ecf0f1;
-    }
-
-    .suggestions li::before {
-      content: "•";
-      color: #ff8a00;
-      font-size: 24px;
-      position: absolute;
-      left: 0;
-      top: -3px;
-    }
-
-    .btn {
-      background: linear-gradient(to right, whitesmoke, lightblue);
-      color: #0a144b;
-      border: none;
-      padding: 15px 30px;
-      font-size: 18px;
-      font-weight: 600;
-      border-radius: 25px;
-      cursor: pointer;
-      transition: all 0.3s ease;
-      box-shadow: 0 5px 15px rgba(218, 27, 96, 0.4);
-      margin-top: 10px;
-    }
-
-    .btn:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 8px 20px rgba(218, 27, 96, 0.6);
-    }
-
-    .btn:active {
-      transform: translateY(0);
-    }
-
-    .footer {
-      margin-top: 30px;
-      color: #bdc3c7;
-      font-size: 14px;
-    }
-
-    @media (max-width: 600px) {
-      .container {
-        padding: 25px;
-      }
-
-      .error-code {
-        font-size: 80px;
-      }
-
-      .error-title {
-        font-size: 24px;
-      }
-
-      .error-message {
-        font-size: 16px;
-      }
-    }
+    @media (prefers-reduced-motion: reduce) { .server-error-action { transition: none; } }
   </style>
 </head>
 
-<body class="flex min-h-screen max-w-screen flex-col items-center justify-center bg-background font-mono">
-  <div
-    class="flex w-full max-w-4xl flex-col items-center h-[95vh] overflow-hidden bg-lighter_background p-10 text-center">
-    <div class="text-9xl font-extrabold text-white">502</div>
-    <h1 class="error-title">Bad Gateway</h1>
-    <p class="error-message">We're sorry, but there was a problem with the server.</p>
+<body class="server-error-page font-sans">
+  <main class="server-error-main">
+    <a href="/home" class="server-error-brand" aria-label="Dhara home">
+      <img src="/static/images/logo.png" alt="" width="56" height="56">
+      <span>Dhara</span>
+    </a>
 
-    <div class="server-container">
-      <div class="server">
-        <div class="server-body">
-          <div class="server-lights">
-            <div class="light"></div>
-            <div class="light"></div>
-            <div class="light"></div>
-          </div>
+    <section class="server-error-card" aria-labelledby="server-error-heading">
+      <div class="server-error-art" aria-hidden="true">
+        <div class="server-error-code">502</div>
+      </div>
+
+      <div class="server-error-content">
+        <p class="server-error-label">Temporarily unavailable</p>
+        <h1 id="server-error-heading">We can’t connect<br>right now.</h1>
+        <p class="server-error-message">Dhara’s server isn’t responding right now. Please wait a moment, then refresh the page to try again.</p>
+
+        <div class="server-error-actions">
+          <button type="button" class="server-error-action" onclick="window.location.reload()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 7V12H15M4 17V12H9" /><path d="M6.1 7A7 7 0 0 1 18 6L20 9M4 15L6 18A7 7 0 0 0 17.9 17" />
+            </svg>
+            Refresh Page
+          </button>
+          <a href="/home" class="server-error-action server-error-action-secondary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 18L9 12L15 6M9 12H21" /><path d="M3 4V20" />
+            </svg>
+            Back to Home
+          </a>
         </div>
-        <div class="server-bottom"></div>
+
+        <p class="server-error-help">Still seeing this? Please try again in a few minutes.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Nginx serves this page directly, including this static footer. -->
+<footer class="mt-12 w-full border-t border-gray-200 bg-gray-50">
+  <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <div class="md:flex md:items-center md:justify-between">
+      <div class="flex justify-center space-x-6 md:justify-start">
+        <a href="/about" class="text-gray-500 hover:text-gray-700">About</a>
+        <a href="/terms" class="text-gray-500 hover:text-gray-700">Terms</a>
+        <a href="/help" class="text-gray-500 hover:text-gray-700">Help</a>
+      </div>
+      <div class="mt-4 md:order-1 md:mt-0">
+        <p class="text-center text-sm text-gray-500">&copy; Dhara. All rights reserved.</p>
       </div>
     </div>
-
-    <div class="suggestions">
-      <h3>What you can try:</h3>
-      <ul>
-        <li>Refresh the page in a few minutes</li>
-        <li>Check your internet connection</li>
-        <li>Try again later when our servers are back online</li>
-      </ul>
-    </div>
-
-    <button class="btn" onclick="window.location.reload()">Refresh Page</button>
   </div>
+</footer>
 </body>
 
 </html>
