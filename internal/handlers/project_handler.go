@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"bytes"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"html/template"
 	"log"
 	"net/http"
@@ -33,17 +36,24 @@ func NewProjectHandler(projectService *service.ProjectService, taskService *serv
 }
 
 func (h *ProjectHandler) render(w http.ResponseWriter, name string, data any) {
-	if err := h.templates.ExecuteTemplate(w, name, data); err != nil {
+	var body bytes.Buffer
+	if err := h.templates.ExecuteTemplate(&body, name, data); err != nil {
 		log.Println("Template execute error:", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write project response:", err)
 	}
 }
 
 func (h *ProjectHandler) ProjectPage(w http.ResponseWriter, r *http.Request) {
 	// Get user info from context
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
 		log.Println("Parse user_id error:", err)
 		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
 		return
@@ -53,15 +63,19 @@ func (h *ProjectHandler) ProjectPage(w http.ResponseWriter, r *http.Request) {
 	// Query the project
 	project, err := h.projectService.GetProjectByNanoID(userId, projectNanoID)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			renderNotFound(w, "We couldn’t find this project. It may have been deleted, or you may not have access to it.")
+			return
+		}
 		log.Println("Query project error:", err)
-		http.Error(w, "Project is not found", http.StatusNotFound)
+		http.Error(w, "There's a problem in the server.", http.StatusInternalServerError)
 		return
 	}
 	// Query the tasks
 	tasks, err := h.taskService.GetProjectTasks(userId, project.ID)
 	if err != nil {
 		log.Println("Query project task error:", err)
-		http.Error(w, "Tasks of this project is not found", http.StatusInternalServerError)
+		http.Error(w, "Failed to load this project's tasks. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
@@ -88,8 +102,9 @@ func (h *ProjectHandler) ProjectPage(w http.ResponseWriter, r *http.Request) {
 func (h *ProjectHandler) AddTasks(w http.ResponseWriter, r *http.Request) {
 	// Construct the input for database
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
 		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Unauthorized user")
 		return
 	}
@@ -102,9 +117,23 @@ func (h *ProjectHandler) AddTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.taskService.CreateTasks(req.TaskData, req.ProjectId, userId)
+	project, err := h.projectService.GetProjectByNanoID(userId, chi.URLParam(r, "projectNanoID"))
 	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "There's a problem in the server")
+		projectActionErrorResponse(w, err, "Failed to load the project. Please try again.")
+		return
+	}
+	if req.ProjectId != 0 && req.ProjectId != project.ID {
+		utils.ErrorResponse(w, http.StatusBadRequest, nil, "Project ID does not match the requested project")
+		return
+	}
+	if len(req.TaskData) == 0 {
+		utils.ErrorResponse(w, http.StatusBadRequest, nil, "Please add at least one task")
+		return
+	}
+
+	err = h.taskService.CreateTasks(req.TaskData, project.ID, userId)
+	if err != nil {
+		projectActionErrorResponse(w, err, "Failed to add tasks. Please try again.")
 		return
 	}
 
@@ -114,8 +143,9 @@ func (h *ProjectHandler) AddTasks(w http.ResponseWriter, r *http.Request) {
 func (h *ProjectHandler) EditProject(w http.ResponseWriter, r *http.Request) {
 	// Get user info from context
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
 		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Unauthorized user")
 		return
 	}
@@ -128,11 +158,46 @@ func (h *ProjectHandler) EditProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.projectService.UpdateProject(userId, req.ID, req)
+	project, err := h.projectService.GetProjectByNanoID(userId, chi.URLParam(r, "projectNanoID"))
 	if err != nil {
-		utils.ErrorResponse(w, http.StatusInternalServerError, err, "There's a problem in the server")
+		projectActionErrorResponse(w, err, "Failed to load the project. Please try again.")
+		return
+	}
+	if req.ID != 0 && req.ID != project.ID {
+		utils.ErrorResponse(w, http.StatusBadRequest, nil, "Project ID does not match the requested project")
+		return
+	}
+
+	err = h.projectService.UpdateProject(userId, project.ID, req)
+	if err != nil {
+		projectActionErrorResponse(w, err, "Failed to update the project. Please try again.")
 		return
 	}
 
 	utils.SuccessResponse(w, http.StatusOK, nil, "")
+}
+
+func (h *ProjectHandler) DeleteProject(w http.ResponseWriter, r *http.Request) {
+	_, claims, _ := jwtauth.FromContext(r.Context())
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
+		utils.ErrorResponse(w, http.StatusUnauthorized, err, "Invalid credentials")
+		return
+	}
+
+	if err := h.projectService.DeleteProject(userId, chi.URLParam(r, "projectNanoID")); err != nil {
+		projectActionErrorResponse(w, err, "Failed to delete the project. Please try again.")
+		return
+	}
+
+	utils.SuccessResponse(w, http.StatusOK, nil, "")
+}
+
+func projectActionErrorResponse(w http.ResponseWriter, err error, message string) {
+	if errors.Is(err, sql.ErrNoRows) {
+		utils.ErrorResponse(w, http.StatusNotFound, err, "Project is not found")
+		return
+	}
+	utils.ErrorResponse(w, http.StatusInternalServerError, err, message)
 }

@@ -117,6 +117,7 @@ func main() {
 		r.Get("/{projectNanoID}", projectHandler.ProjectPage)
 		r.Post("/{projectNanoID}", projectHandler.AddTasks)
 		r.Patch("/{projectNanoID}", projectHandler.EditProject)
+		r.Delete("/{projectNanoID}", projectHandler.DeleteProject)
 	})
 	// Tasks routers - Protected
 	r.Route("/task", func(r chi.Router) {

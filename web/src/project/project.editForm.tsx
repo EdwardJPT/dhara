@@ -1,7 +1,8 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { Signal } from "@preact/signals";
 
-import { Project } from "./types";
+import { Project, Task } from "./types";
+import type { Goal } from "../home/types";
 
 import { todayUserTimeZone } from "../utils";
 
@@ -22,6 +23,8 @@ export function EditProjectForm({
   setErrorMessage,
   isDemo,
 }: EditProjectFormProps) {
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [formData, setFormData] = useState({
     project_id: project.project_id,
     project_title: project.project_title,
@@ -49,6 +52,7 @@ export function EditProjectForm({
 
   const handleEditProject = async (e: any) => {
     e.preventDefault();
+    if (isDeleting) return;
 
     try {
       // Convert string date to unix epoch
@@ -113,6 +117,57 @@ export function EditProjectForm({
       console.error("Error:", error);
     }
   };
+
+  const handleDeleteProject = async () => {
+    if (isDeleting || !window.confirm(`Delete "${project.project_title}" and all its tasks? This cannot be undone.`)) return;
+
+    setIsDeleting(true);
+    setDeleteError("");
+    try {
+      if (isDemo) {
+        const projects: Project[] = JSON.parse(localStorage.getItem("demo_projects") || "[]");
+        const tasks: Task[] = JSON.parse(localStorage.getItem("demo_tasks") || "[]");
+        const goals: Goal[] = JSON.parse(localStorage.getItem("demo_goals") || "[]");
+        const updatedGoals = goals.map(goal => ({
+          ...goal,
+          project_ids: JSON.stringify(
+            JSON.parse(goal.project_ids).filter((id: number) => id !== project.project_id)
+          ),
+        }));
+        localStorage.setItem("demo_projects", JSON.stringify(projects.filter(p => p.project_id !== project.project_id)));
+        localStorage.setItem("demo_tasks", JSON.stringify(tasks.filter(task => task.project_id !== project.project_id)));
+        localStorage.setItem("demo_goals", JSON.stringify(updatedGoals));
+        window.location.assign("/demo/home");
+        return;
+      }
+
+      const response = await fetch(`/project/${project.public_id}`, { method: "DELETE" });
+      if (response.redirected) {
+        window.location.replace(response.url);
+        return;
+      }
+      const resp = await response.json();
+      if (!response.ok || !resp.success) {
+        throw new Error(resp.message || "Failed to delete the project. Please try again.");
+      }
+      window.location.assign("/home");
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Failed to delete the project. Please try again.");
+      setIsDeleting(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      isEditingProject.value = false;
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isEditingProject]);
 
   return (
     <form
@@ -281,7 +336,7 @@ export function EditProjectForm({
             </div>
           </div>
 
-          {project.to_dos_done < project.to_dos_all ? (
+          {project.to_dos_done < project.to_dos_all || project.to_dos_all === 0 ? (
             <div class="mb-4">
               <label class="flex items-center cursor-pointer w-fit">
                 <input
@@ -320,9 +375,19 @@ export function EditProjectForm({
         </div>
 
         {/* Action Buttons */}
+        {deleteError && <p role="alert" class="mt-4 text-sm text-red-700">{deleteError}</p>}
         <div class="mt-4 sm:mt-6 flex flex-col sm:flex-row justify-end gap-3 sm:gap-0 sm:space-x-3">
           <button
+            type="button"
+            onClick={handleDeleteProject}
+            disabled={isDeleting}
+            class="w-full sm:w-auto rounded-md bg-red-600 px-4 py-3 sm:py-2 text-sm sm:text-base text-white hover:bg-red-700 focus:ring-2 focus:ring-red-500 focus:ring-offset-2 focus:outline-none font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+          >
+            {isDeleting ? "Deleting…" : "Delete Project"}
+          </button>
+          <button
             type="submit"
+            disabled={isDeleting}
             class="w-full sm:w-auto rounded-md bg-blue-600 px-4 py-3 sm:py-2 text-sm sm:text-base text-white hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none font-semibold cursor-pointer"
           >
             Save Changes
