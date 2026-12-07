@@ -100,11 +100,17 @@ export function ProjectsReports({
   const overdueProjectsCount = useComputed(() => {
     let count = 0;
     const now = new Date().getTime();
+
     projects.value.forEach((project) => {
-      if (!project.is_done && new Date(project.due_date).getTime() < now) {
-        count += 1;
-      }
+      const isDone = project.is_done;
+      const dueDate = project.due_date;
+      const isDueDatePast = new Date(`${dueDate}T23:59:59`).getTime() < now;
+
+      const isOverdue = !isDone && dueDate && isDueDatePast;
+
+      count += isOverdue ? 1 : 0;
     });
+
     return count;
   });
 
@@ -117,7 +123,7 @@ export function ProjectsReports({
     tasks.value.forEach((task) => {
       const isDone = task.is_done;
       const dueDate = task.due_date;
-      const isDueDatePast = new Date(task.due_date).getTime() < now;
+      const isDueDatePast = new Date(`${dueDate}T23:59:59`).getTime() < now;
 
       const isOverdue = !isDone && dueDate && isDueDatePast;
 
@@ -127,6 +133,7 @@ export function ProjectsReports({
 
       priorityCount += isOverdue && isPriority ? 1 : 0;
     });
+
     return { count, priorityCount };
   });
 

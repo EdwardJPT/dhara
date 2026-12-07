@@ -13,7 +13,11 @@ export type TimeRangeType = typeof ReportsTimeRange[keyof typeof ReportsTimeRang
 
 export function useDateRange(timeRange: Signal<TimeRangeType>) {
     return useComputed(() => {
-        const today = todayUserTimeZone();
+        // There's difference between new Date("YYYY-MM-DD") and new Date(YYYY, MM, DD)
+        // where YYYY, MM, DD are integers
+        // The string argument return midnight UTC, the integers argument return local midnight
+        const [year, month, day] = todayUserTimeZone().split("-").map(Number);
+        const today = new Date(year, month - 1, day);
         let start = new Date(-8640000000000000);
         let end = new Date(8640000000000000);
 

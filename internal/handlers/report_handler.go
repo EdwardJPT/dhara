@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"html/template"
 	"log"
 	"net/http"
@@ -41,10 +42,11 @@ var tzRegex = regexp.MustCompile(`^[+-]\d{2}:\d{2}$`)
 func (h *ReportHandler) ReportPage(w http.ResponseWriter, r *http.Request) {
 	// Get user info from context
 	_, claims, _ := jwtauth.FromContext(r.Context())
-	userId, err := strconv.ParseInt(claims["user_id"].(string), 10, 64)
-	if err != nil {
+	userIDStr, ok := claims["user_id"].(string)
+	userId, err := strconv.ParseInt(userIDStr, 10, 64)
+	if !ok || err != nil || userId <= 0 {
 		log.Println("Parse user_id error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
 		return
 	}
 	username, _ := claims["username"].(string)
@@ -70,7 +72,7 @@ func (h *ReportHandler) ReportPage(w http.ResponseWriter, r *http.Request) {
 	projects, err := h.projectService.GetUserProjects(userId)
 	if err != nil {
 		log.Println("Query projects error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load projects for your report. Please try again.", http.StatusInternalServerError)
 		return
 	}
 	visibleProjects := projects[:0]
@@ -85,7 +87,7 @@ func (h *ReportHandler) ReportPage(w http.ResponseWriter, r *http.Request) {
 	tasks, err := h.taskService.GetUserTasks(userId)
 	if err != nil {
 		log.Println("Query tasks error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load tasks for your report. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
@@ -93,51 +95,57 @@ func (h *ReportHandler) ReportPage(w http.ResponseWriter, r *http.Request) {
 	taskStats, err := h.taskService.GetUserTaskStats(userId, userOffset, inverseOffset)
 	if err != nil {
 		log.Println("Query task stats error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load task statistics. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
 	// Habits Report
+
+	// Query habits credited today, including each habit's historical best streak in days.
 	habitsDoneToday, err := h.habitService.GetHabitsDoneToday(userId, userOffset)
 	if err != nil {
 		log.Println("Query habits done today error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load today’s habits. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
-	habitsBestWorstStats, err := h.habitService.GetAllBestAndWorst(userId, userOffset, inverseOffset)
+	// Rank best and worst by eligible-day percentage; All ranks raw credit totals.
+	habitsBestWorstStats, err := h.habitService.GetBestAndWorstHabitsByPeriod(userId, userOffset)
 	if err != nil {
 		log.Println("Query best and worst habits error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load habit rankings. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
-	habitsGroupStats, err := h.habitService.GetGroupStatsWithHabitsByUserID(userId, userOffset, inverseOffset)
+	// Query each group's unique eligible credited days by habit; All keeps raw totals.
+	habitsGroupStats, err := h.habitService.GetGroupStatsWithHabitsByUserID(userId, userOffset)
 	if err != nil {
 		log.Println("Query habits group stats error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load habit group statistics. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
+	// Calculate peak logging hours and weekdays, weighted by credited rows.
 	habitsProductivityPeaks, err := h.habitService.CalculateAllProductivityPeaks(userId, userOffset, inverseOffset)
 	if err != nil {
 		log.Println("Query habits productivity peaks error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load productivity statistics. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
-	habitsMonthlyConsistency, err := h.habitService.GetMonthlyConsistency(userId)
+	// Query monthly habit consistency for the current month and previous five months.
+	habitsMonthlyConsistency, err := h.habitService.GetMonthlyConsistency(userId, userOffset)
 	if err != nil {
 		log.Println("Query habits monthly consistency error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load monthly consistency. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
-	// Fetch ALL calculated data at once
-	habitsWeeklyConsistency, err := h.habitService.CalculateAllPeriodsConsistency(userId)
+	// Calculate completion percentages for each weekday within every report period.
+	habitsWeekdayConsistency, err := h.habitService.CalculateWeekdayConsistencyByPeriod(userId, userOffset)
 	if err != nil {
 		log.Println("Query habits weekly consistency error:", err)
-		http.Error(w, "There's a problem in the server", http.StatusInternalServerError)
+		http.Error(w, "Failed to load weekly consistency. Please try again.", http.StatusInternalServerError)
 		return
 	}
 
@@ -165,12 +173,17 @@ func (h *ReportHandler) ReportPage(w http.ResponseWriter, r *http.Request) {
 		HabitsGroupStatsJSON:         template.JS(toJSON(habitsGroupStats)),
 		HabitsProductivityPeaksJSON:  template.JS(toJSON(habitsProductivityPeaks)),
 		HabitsMonthlyConsistencyJSON: template.JS(toJSON(habitsMonthlyConsistency)),
-		HabitsWeeklyConsistencyJSON:  template.JS(toJSON(habitsWeeklyConsistency)),
+		HabitsWeeklyConsistencyJSON:  template.JS(toJSON(habitsWeekdayConsistency)),
 	}
 
-	err = h.templates.ExecuteTemplate(w, "reports", data)
-	if err != nil {
+	var body bytes.Buffer
+	if err := h.templates.ExecuteTemplate(&body, "reports", data); err != nil {
 		log.Println("Template error:", err)
 		http.Error(w, "There's a problem in the server.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := body.WriteTo(w); err != nil {
+		log.Println("Write page response:", err)
 	}
 }

@@ -1,11 +1,20 @@
 import { Signal, useComputed, useSignal } from "@preact/signals";
 
+import {
+  AllPeaksMap,
+  GroupWithHabitsStats,
+  HabitBestWorstStats,
+  HabitDoneToday,
+  HabitPerformance,
+  MonthlyConsistency,
+  WeeklyConsistency,
+} from "./types";
+
 import TimeToggle from "./reports.timeToggle";
 import { formattingDateTask } from "../utils";
 import { ReportsTimeRange } from "../constants";
 import { useDateRange, TimeRangeType } from "./hooks";
-
-import { AllPeaksMap, GroupWithHabitsStats, HabitBestWorstStats, HabitDoneToday, HabitPerformance, MonthlyConsistency, WeeklyConsistency } from "./types";
+import { getHabitCreatedAtMap, utcStringToLocalDate } from "./utils";
 
 interface ProgressBarProps {
   value: number;
@@ -14,7 +23,7 @@ interface ProgressBarProps {
 }
 
 const ProgressBar = ({ value, max = 100 }: ProgressBarProps) => (
-  <div className="group w-full bg-gray-200 rounded-full h-2 sm:h-2.5 mt-2 sm:mt-3">
+  <div className="group w-full bg-gray-200 rounded-full h-2 mt-2 sm:mt-3">
     <div
       className="bg-indigo-300 h-full rounded-full transition-all duration-1000 ease-out group-hover:bg-indigo-400 relative"
       style={{ width: `${(value / max) * 100}%` }}
@@ -58,18 +67,10 @@ const HeatmapGrid = ({ data, maxValue = 100 }: HeatmapGridProps) => {
 interface HabitStreakProps {
   title: string;
   icon: string;
-  currentStreak: number;
-  frequency: number;
-  totalCompletion: number;
-  habitCreatedDate: string;
+  bestStreak: number;
 }
 
-function HabitStreak({
-  title,
-  icon,
-  currentStreak,
-  frequency,
-}: HabitStreakProps) {
+function HabitStreak({ title, icon, bestStreak }: HabitStreakProps) {
   return (
     <div class="flex items-center bg-slate-100 justify-between rounded-lg p-3 sm:p-4 border border-gray-100">
       <div class="flex items-center">
@@ -77,8 +78,7 @@ function HabitStreak({
         <div>
           <h3 class="font-medium text-gray-900 text-sm sm:text-base">{title}</h3>
           <p class="text-xs sm:text-sm text-gray-500">
-            Best streak: {currentStreak / frequency} time
-            {currentStreak / frequency > 1 ? "s" : ""}
+            Best streak: {bestStreak} day{bestStreak === 1 ? "" : "s"}
           </p>
         </div>
       </div>
@@ -87,23 +87,37 @@ function HabitStreak({
 }
 
 // Helper function to calculate adherence safely
-const calculateAdherence = (count: number, start: Date, end: Date) => {
+const calculateAdherence = (
+  count: number,
+  created_at: string,
+  start: Date,
+  end: Date,
+) => {
   // Catch the "All" time range edge case based on your max/min dates
   if (start.getTime() === -8640000000000000 || end.getTime() === 8640000000000000) {
     return null;
   }
 
-  const today = new Date()
-  today.setHours(23, 59, 59, 999);
+  // if startDate is earlier than created_at, simply use created_at
+  // as the start day. because it doesn't make sense to calculate the
+  // consistency when the habit is not even created yet
+  let createdAt: Date = utcStringToLocalDate(created_at);
+  // convert it to local start of the day after converting from UTC
+  createdAt = new Date(new Date(createdAt).setHours(0, 0, 0, 0));
+  let startDate = start;
+  startDate = createdAt.getTime() > startDate.getTime() ? createdAt : startDate;
 
-  // if end is later than today, than simply use today as the last day. because
-  // it doesn't make sense to calculate the adherence of the days that not happened
-  // yet
-  const endDate = today.getTime() < end.getTime() ? today : end;
+  // if endDate is later than today, simply use today as the last day
+  // because it doesn't make sense to calculate the consistency of the
+  // days that not happened yet
+  // for example, we're still wednesday, so no need to count the consistency
+  // until the end of the week, when the dataKey is "this_week"
+  const today = new Date(new Date().setHours(23, 59, 59, 1000));
+  let endDate = end;
+  endDate = today.getTime() < endDate.getTime() ? today : endDate;
 
-  const msInDay = 1000 * 60 * 60 * 24;
-  // Math.ceil converts the ~23h 59m difference into whole days nicely
-  const totalDays = Math.ceil((endDate.getTime() - start.getTime()) / msInDay);
+  const oneDay = 1000 * 60 * 60 * 24; // in ms
+  const totalDays = (endDate.getTime() - startDate.getTime()) / oneDay;
 
   if (totalDays <= 0) return 0;
 
@@ -112,7 +126,11 @@ const calculateAdherence = (count: number, start: Date, end: Date) => {
   // that being checked in is also including tomorrow or even more, that's why
   // the percentage can be more than 100 when we just count the total days
   // up to today
-  return Math.min(Math.round((count / totalDays) * 100), 100);
+  // for example, a habit has frequency of 3, then we immediately checked in.
+  // the totalDays would be only 1, but  the total checkIns is 3.
+  // without the following code, the consistency would be 300%
+  let consistency = Math.round((count / totalDays) * 100);
+  return Math.min(consistency, 100);
 };
 
 // Map ReportsTimeRange values directly to the backend JSON keys
@@ -162,7 +180,12 @@ const HabitPerformanceList = ({ habits, type, startDate, endDate }: HabitPerform
   return (
     <>
       {habits.map((habit) => {
-        const adherence = calculateAdherence(habit.count, startDate, endDate);
+        const adherence = calculateAdherence(
+          habit.count,
+          habit.created_at,
+          startDate,
+          endDate,
+        );
 
         return (
           <div key={habit.habit_id} className={`mb-3 last:mb-0 ${alignClass}`}>
@@ -177,7 +200,7 @@ const HabitPerformanceList = ({ habits, type, startDate, endDate }: HabitPerform
               {adherence !== null ? (
                 <>
                   <p className={`text-lg sm:text-2xl font-bold ${colorClass}`}>{adherence}%</p>
-                  <p className={`text-xs sm:text-sm font-normal ${colorClassMuted}`}>({habit.count}x)</p>
+                  <p className={`text-xs sm:text-sm font-normal ${colorClassMuted}`}>({habit.count} {habit.count === 1 ? "day" : "days"})</p>
                 </>
               ) : (
                 <p className={`text-lg sm:text-2xl font-bold ${colorClass}`}>
@@ -213,58 +236,66 @@ export function HabitsReports({
   const groupPerformance = useComputed(() => {
     const dataKey = timeRangeToKey(timeRange.value);
 
-    let totalDays = 1;
-    if (timeRange.value !== ReportsTimeRange.ALL) {
-      const today = new Date()
-      today.setHours(23, 59, 59, 999);
-
-      // if end is later than today, than simply use today as the last day. because
-      // it doesn't make sense to calculate the adherence of the days that not happened
-      // yet
-      const endDate = today.getTime() < rangeDate.value.end.getTime()
-        ? today : rangeDate.value.end;
-
-      const msInDay = 1000 * 60 * 60 * 24;
-
-      totalDays = Math.ceil((endDate.getTime() - rangeDate.value.start.getTime()) / msInDay);
-    }
+    // Object of { habit_id: created_at }
+    // created_at is SQLite "YYYY-MM-DD HH:mm:ss" timestamp (stored in UTC)
+    const habitIdCreatedAtObj = getHabitCreatedAtMap(habitsGroupStats);
 
     // Map over each group
-    return habitsGroupStats.map((group) => {
-      // Sum up the completions for ALL habits in this specific group
-      const totalHabitCount = group.habits.reduce((sum, habit) => {
+    return habitsGroupStats.map((group: GroupWithHabitsStats) => {
+      // Sum up the completions for all habits in this specific group
+      const totalGroupCheckIns = group.habits.reduce((sum, habit) => {
         return sum + (Number(habit[dataKey as keyof typeof habit]) || 0);
       }, 0);
 
-      // Get the actual number of habits in this group (fallback to 1 if empty to prevent division by zero)
+      // Get the actual number of habits in this group (fallback to 1 if empty
+      // to prevent division by zero)
       const numberOfHabits = group.habits.length || 1;
+
+      // The total of days of possible check ins since Each Habit created,
+      // not since the start of the time range
+      let totalDays = 0;
+      for (let i = 0; i < numberOfHabits; i++) {
+        if (timeRange.value === ReportsTimeRange.ALL) continue;
+
+        const habitId = group.habits[i].habit_id;
+
+        // if startDate is earlier than created_at, simply use created_at
+        // as the start day. because it doesn't make sense to calculate the
+        // consistency when the habit is not even created yet
+        let createdAt: Date = utcStringToLocalDate(habitIdCreatedAtObj[habitId]);
+        // convert it to local start of the day after converting from UTC
+        createdAt = new Date(new Date(createdAt).setHours(0, 0, 0, 0));
+        let startDate = rangeDate.value.start;
+        startDate = createdAt.getTime() > startDate.getTime() ? createdAt : startDate;
+
+        // if endDate is later than today, simply use today as the last day
+        // because it doesn't make sense to calculate the consistency of the
+        // days that not happened yet
+        // for example, we're still wednesday, so no need to count the consistency
+        // until the end of the week, when the dataKey is "this_week"
+        const today = new Date(new Date().setHours(23, 59, 59, 1000));
+        let endDate = rangeDate.value.end;
+        endDate = today.getTime() < endDate.getTime() ? today : endDate;
+
+        const oneDay = 1000 * 60 * 60 * 24; // in ms
+        totalDays += (endDate.getTime() - startDate.getTime()) / oneDay;
+      }
 
       let consistency = 0;
 
       if (timeRange.value === ReportsTimeRange.ALL) {
         // Just show the raw total count
-        consistency = totalHabitCount;
+        consistency = totalGroupCheckIns;
       } else {
-        // Max possible completions is now correctly calculated based on the data!
-        const maxPossibleCompletions = totalDays * numberOfHabits;
-
-        // TODO: totalDays is not considering when the habit is created, it's
-        // because done date is just YYYY-MM-DD rather than also the time.
-        // So we can decide which timezone we need to use
-        if (group.habits_group_title == "Report Bug") {
-          console.log(group)
-          console.log({ totalDays })
-          console.log({ numberOfHabits })
-          console.log({ totalHabitCount })
-          console.log({ maxPossibleCompletions })
-        }
-
         // calculate > 100% without breaking.
         // sometimes when a habit frequency is more than 1, it's possible the done_date
         // that being checked in is also including tomorrow or even more, that's why
         // the percentage can be more than 100 when we just count the total days
         // up to today
-        consistency = Math.round((totalHabitCount / maxPossibleCompletions) * 100);
+        // for example, a habit has frequency of 3, then we immediately checked in.
+        // the totalDays would be only 1, but  the total checkIns is 3.
+        // without the following code, the consistency would be 300%
+        consistency = Math.round((totalGroupCheckIns / totalDays) * 100);
         consistency = Math.min(consistency, 100);
       }
 
@@ -275,16 +306,15 @@ export function HabitsReports({
     });
   });
 
-  console.log(groupPerformance.value)
-
   const activePeaks = habitsProductivityPeaks?.[timeRange.value] || {
     peak_hours: "Loading...",
     peak_days: "Loading..."
   };
 
   const monthlyConsistencyData = habitsMonthlyConsistency.map((item) => {
-    // Convert "2026-07" to "Jul" (Appending "-01" prevents timezone parsing bugs)
-    const date = new Date(`${item.month}-01`);
+    // Construct a local date so the label keeps the month supplied by the backend.
+    const [year, month] = item.month.split("-").map(Number);
+    const date = new Date(year, month - 1, 1);
     const monthLabel = date.toLocaleString('default', { month: 'short' });
 
     return {
@@ -386,7 +416,10 @@ export function HabitsReports({
                   </span>
                 </div>
 
-                <ProgressBar value={group.consistency} />
+                {timeRange.value !== ReportsTimeRange.ALL
+                  ? <ProgressBar value={group.consistency} />
+                  : <hr />
+                }
               </div>
             ))}
           </div>
@@ -432,10 +465,7 @@ export function HabitsReports({
                 key={habit.habit_id}
                 title={habit.habit_title}
                 icon={habit.habit_icon}
-                currentStreak={habit.current_streak}
-                frequency={habit.frequency}
-                totalCompletion={habit.total_completions}
-                habitCreatedDate={habit.habit_created_date}
+                bestStreak={habit.best_streak}
               />
             ))}
           </div>

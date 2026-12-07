@@ -91,6 +91,7 @@ export type HabitDoneToday = {
     habit_icon: string;
     frequency: number;
     current_streak: number;
+    best_streak: number;
     total_completions: number;
     done_date: string;
     habit_created_date: string;
@@ -99,7 +100,9 @@ export type HabitPerformance = {
     habit_id: number;
     habit_title: string;
     habit_icon: string;
+    created_at: string;
     count: number;
+    eligible_days: number;
 }
 export type BestWorstReport = {
     best_habits: HabitPerformance[];
