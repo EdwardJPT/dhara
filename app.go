@@ -71,9 +71,7 @@ func main() {
 	goalHandler := handlers.NewGoalHandler(goalService)
 	calendarHandler := handlers.NewCalendarHandler(db)
 	reportHandler := handlers.NewReportHandler(projectService, taskService, habitService)
-	demoHandler := handlers.NewDemoHandler(
-		projectService, taskService, habitService, taskRepo, unsortedRepo, habitRepo,
-	)
+	demoHandler := handlers.NewDemoHandler()
 	miscHandler := handlers.NewMiscHandler()
 
 	// Init the chi router

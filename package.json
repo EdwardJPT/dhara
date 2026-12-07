@@ -4,8 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "watch-preact": "esbuild web/src/**/*.{jsx,ts,tsx} --bundle          --legal-comments=none --outdir=web/static/js --format=esm --watch --jsx=automatic --jsx-import-source=preact",
-    "build-preact": "esbuild \"web/src/**/*.tsx\"         --bundle --minify --legal-comments=none --outdir=web/static/js --format=esm         --jsx=automatic --jsx-import-source=preact",
+    "bundle-preact": "esbuild web/src/calendar/calendar.tsx web/src/habits/habits.tsx web/src/home/home.tsx web/src/project/project.tsx web/src/projects/projects.tsx web/src/reports/reports.tsx --bundle --legal-comments=none --outbase=web/src --outdir=web/static/js --format=esm --jsx=automatic --jsx-import-source=preact",
+    "watch-preact": "npm run bundle-preact -- --watch",
+    "build-preact": "npm run bundle-preact -- --minify",
     "watch-tailwind": "npx @tailwindcss/cli -i ./web/static/css/input.css -o ./web/static/css/output.css --watch",
     "build-tailwind": "npx @tailwindcss/cli -i ./web/static/css/input.css -o ./web/static/css/output.css --minify"
   },
@@ -23,7 +24,6 @@
   },
   "devDependencies": {
     "esbuild": "^0.25.12",
-    "prettier": "^3.9.10",
     "typescript": "^5.9.3"
   }
 }

@@ -11,35 +11,20 @@ import (
 	"time"
 
 	"tasksmanagement/internal/models"
-	"tasksmanagement/internal/repository"
-	"tasksmanagement/internal/service"
 
 	"github.com/go-chi/chi/v5"
 )
 
 type DemoHandler struct {
-	projectService *service.ProjectService
-	taskService    *service.TaskService
-	habitService   *service.HabitService
-	taskRepo       *repository.TaskRepository
-	unsortedRepo   *repository.UnsortedRepository
-	habitRepo      *repository.HabitRepository
-	homeTmpl       *template.Template
-	projectTmpl    *template.Template
-	projectsTmpl   *template.Template
-	calendarTmpl   *template.Template
-	reportsTmpl    *template.Template
-	habitsTmpl     *template.Template
+	homeTmpl     *template.Template
+	projectTmpl  *template.Template
+	projectsTmpl *template.Template
+	calendarTmpl *template.Template
+	reportsTmpl  *template.Template
+	habitsTmpl   *template.Template
 }
 
-func NewDemoHandler(
-	projectService *service.ProjectService,
-	taskService *service.TaskService,
-	habitService *service.HabitService,
-	taskRepo *repository.TaskRepository,
-	unsortedRepo *repository.UnsortedRepository,
-	habitRepo *repository.HabitRepository,
-) *DemoHandler {
+func NewDemoHandler() *DemoHandler {
 	homeTmpl := template.New("")
 	homeTmpl = template.Must(homeTmpl.ParseGlob("web/templates/home/*.html"))
 	homeTmpl = template.Must(homeTmpl.ParseGlob("web/templates/components/*.html"))
@@ -65,15 +50,12 @@ func NewDemoHandler(
 	habitsTmpl = template.Must(habitsTmpl.ParseGlob("web/templates/components/*.html"))
 
 	return &DemoHandler{
-		projectService: projectService,
-		taskService:    taskService,
-		habitService:   habitService,
-		homeTmpl:       homeTmpl,
-		projectTmpl:    projectTmpl,
-		projectsTmpl:   projectsTmpl,
-		calendarTmpl:   calendarTmpl,
-		reportsTmpl:    reportsTmpl,
-		habitsTmpl:     habitsTmpl,
+		homeTmpl:     homeTmpl,
+		projectTmpl:  projectTmpl,
+		projectsTmpl: projectsTmpl,
+		calendarTmpl: calendarTmpl,
+		reportsTmpl:  reportsTmpl,
+		habitsTmpl:   habitsTmpl,
 	}
 }
 

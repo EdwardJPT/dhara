@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
-	"github.com/golang-migrate/migrate/v4/database/sqlite"
+	"github.com/golang-migrate/migrate/v4/database/sqlite3"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 )
 
@@ -20,7 +20,7 @@ func habitMigrationDB(t *testing.T) (*sql.DB, *migrate.Migrate) {
 	}
 	db.SetMaxOpenConns(1)
 	t.Cleanup(func() { db.Close() })
-	driver, err := sqlite.WithInstance(db, &sqlite.Config{})
+	driver, err := sqlite3.WithInstance(db, &sqlite3.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func habitMigrationDB(t *testing.T) (*sql.DB, *migrate.Migrate) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := migrate.NewWithInstance("iofs", source, "sqlite", driver)
+	m, err := migrate.NewWithInstance("iofs", source, "sqlite3", driver)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,8 +140,9 @@ func assertHabitTimestampInsert(t *testing.T, db *sql.DB) {
 }
 
 func TestHabitDoneDateDefaultMigration(t *testing.T) {
+	const versionBeforeDateDefaultChange = 19
 	db, m := habitMigrationDB(t)
-	if err := m.Migrate(19); err != nil {
+	if err := m.Migrate(versionBeforeDateDefaultChange); err != nil {
 		t.Fatal(err)
 	}
 	seedHabitMigration(t, db)
@@ -163,7 +164,7 @@ func TestHabitDoneDateDefaultMigration(t *testing.T) {
 	if err := RunMigrations(db); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Steps(-1); err != nil {
+	if err := m.Migrate(versionBeforeDateDefaultChange); err != nil {
 		t.Fatal(err)
 	}
 	assertHabitDateDefault(t, db, "DATE()")

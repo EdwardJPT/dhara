@@ -3,7 +3,7 @@ import { Signal, useComputed, useSignal, useSignalEffect } from "@preact/signals
 import { useMemo } from "preact/hooks";
 
 import { MonthBlock } from "./calendar.monthBlock";
-import { TaskDetails } from "./calendar.task";
+import { TaskDetails } from "../components/task-details";
 import { UnsortedDetails } from "./calendar.unsorted";
 import { getCalendarAgenda, groupCalendarEvents, ShowMode } from "./calendar.events";
 import { ErrorMessage } from "../components/error_messages";
@@ -479,6 +479,7 @@ function App({
 
       {shownTask.value &&
         <TaskDetails
+          actionClass="mt-6 flex justify-end space-x-3"
           taskSignal={shownTask}
           setErrorMessage={setErrorMessage}
           isDemo={isDemo}

@@ -2,6 +2,7 @@ import { render } from "preact";
 import { useSignal, useComputed, Signal, useSignalEffect } from "@preact/signals";
 import { useMemo } from "preact/hooks";
 
+import { ErrorMessage } from "../components/error_messages";
 import { ProjectDisplay } from "./project.project";
 import { EditProjectForm } from "./project.editForm";
 import { TaskForm } from "./project.taskForm";
@@ -459,32 +460,11 @@ function App({ projectData, taskList, countPriorityProjects, isDemo = false }: A
         <ErrorMessage
           errorMessage={errorMessage}
           setErrorMessage={setErrorMessage}
+          containerClass="min-h-40 w-[90%] max-w-md sm:w-auto sm:min-w-80"
+          messageClass="wrap-break-words text-center text-lg font-extrabold sm:text-xl"
+          reloadDelay={3500}
         />
       )}
-    </div>
-  );
-}
-
-interface ErrorProps {
-  errorMessage: Signal<string>;
-  setErrorMessage: (message: string) => string;
-}
-
-function ErrorMessage({ errorMessage, setErrorMessage }: ErrorProps) {
-  return (
-    <div class="fixed top-1/2 left-1/2 z-11 flex min-h-40 w-[90%] max-w-md -translate-1/2 items-center justify-center rounded-md border border-background bg-background px-5 py-8 text-white shadow-lg sm:w-auto sm:min-w-80 md:w-fit">
-      <span
-        onClick={() => {
-          setErrorMessage("");
-          setTimeout(() => { location.reload() }, 3500);
-        }}
-        class="absolute top-2 right-2 cursor-pointer text-2xl font-extrabold text-white"
-      >
-        &#x2715;
-      </span>
-      <div class="flex flex-col items-center justify-center">
-        <p class="wrap-break-words text-center text-lg font-extrabold sm:text-xl">{errorMessage}</p>
-      </div>
     </div>
   );
 }

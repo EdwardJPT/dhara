@@ -1,18 +1,19 @@
 import { Signal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
 
-import { TasksWithProject } from "./types";
+import type { TasksWithProject } from "../calendar/types";
 import { formattingDateObj, todayUserTimeZone } from "../utils";
 
 interface TaskDetailsProps {
   taskSignal: Signal<TasksWithProject | null>;
   setErrorMessage: (message: string) => void;
   isDemo: boolean;
+  actionClass: string;
 }
 
 const today = todayUserTimeZone();
 
-export function TaskDetails({ taskSignal, setErrorMessage, isDemo }: TaskDetailsProps) {
+export function TaskDetails({ taskSignal, setErrorMessage, isDemo, actionClass }: TaskDetailsProps) {
   // If this component is called, the value of taskSignal won't ever be null
   // we do it to please typescript
   const task = taskSignal.value ?? ({} as TasksWithProject);
@@ -302,7 +303,7 @@ export function TaskDetails({ taskSignal, setErrorMessage, isDemo }: TaskDetails
         </div>
 
         {/* Action Buttons */}
-        <div class="mt-6 flex justify-end space-x-3">
+        <div class={actionClass}>
           <button
             type="submit"
             class="rounded-md bg-blue-600 px-4 py-2 text-white cursor-pointer hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"

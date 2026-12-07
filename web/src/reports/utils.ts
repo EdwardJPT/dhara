@@ -1,20 +1,5 @@
 import { GroupWithHabitsStats } from "./types";
 
-/**
- * Pads an array with nulls up to the maxLength, returning a sliced version of exactly that length.
- * Example: padList([1, 2], 4) becomes [1, 2, null, null], and padList([1, 2, 3], 2) becomes [1, 2].
- *
- * @param list - The array to pad.
- * @param maxLength - The exact length of the returned array.
- * @returns A new array of exactly maxLength items, padded with nulls or truncated as needed.
- */
-export function padList<T>(list: T[], maxLength: number): (T | null)[] {
-    const padded: (T | null)[] = [...list];
-    while (padded.length < maxLength) {
-        padded.push(null);
-    }
-    return padded.slice(0, maxLength);
-}
 
 /**
  * Checks if a "YYYY-MM-DD" date string is within the given date range (inclusive).

@@ -4,7 +4,7 @@ import { useRef } from "preact/hooks";
 import { todayUserTimeZone, formattingDateTask } from "../utils";
 
 import { Project, Task, TasksWithProject } from "./types";
-import { TaskDetails } from "./project.task";
+import { TaskDetails } from "../components/task-details";
 import { SortValue } from "./project";
 
 interface TaskDisplayProps {
@@ -461,6 +461,7 @@ export function TasksDisplay({
       </div>
       {shownTask.value && (
         <TaskDetails
+          actionClass="mt-6 flex shrink-0 justify-end space-x-3 pb-2"
           taskSignal={shownTask}
           setErrorMessage={setErrorMessage}
           isDemo={isDemo}
