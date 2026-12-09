@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { useSignal, useComputed, Signal, useSignalEffect } from "@preact/signals";
 
+import { loadDemoData } from "../utils";
 import { ProjectsDisplay, useProjectDisplay } from "./home.projects";
 import { FocusDisplay } from "./home.focus";
 import { TaskDetails } from "./home.task";
@@ -51,20 +52,6 @@ const defaultGoalSettings: GoalSettings = {
   selectedGoal: "all",
   showGoals: false,
 };
-
-// Helper function to initialize data from LocalStorage if in demo mode
-function loadDemoData<T>(key: string, backendData: T, isDemo: boolean): T {
-  if (!isDemo) return backendData;
-  const stored = localStorage.getItem(key);
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch (e) {
-      console.error("Error parsing " + key, e);
-    }
-  }
-  return backendData;
-}
 
 // Helper function to load filters
 const getInitialFilters = (): TaskFilters => {

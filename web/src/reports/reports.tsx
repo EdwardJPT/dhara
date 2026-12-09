@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 
+import { loadDemoData } from "../utils";
 import { ProjectsReports } from "./reports.project";
 import { HabitsReports } from "./reports.habit";
 
@@ -138,21 +139,6 @@ function calculateTaskStats(tasks: Task[]): TaskStats {
   }
 
   return stats;
-}
-
-// Helper function to initialize data from LocalStorage if in demo mode
-function loadDemoData<T>(key: string, backendData: T, isDemo: boolean): T {
-  if (!isDemo) return backendData;
-  const stored = localStorage.getItem(key);
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch (e) {
-      console.error("Error parsing " + key, e);
-    }
-  }
-  localStorage.setItem(key, JSON.stringify(backendData));
-  return backendData;
 }
 
 function App({

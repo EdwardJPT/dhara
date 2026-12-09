@@ -7,7 +7,7 @@ import { Toggle } from "./habits.toggle.js";
 import { NewHabitForm } from "./habits.form.js";
 
 import { monthNames } from "../constants.js";
-import { habitDateKey } from "../utils.js";
+import { habitDateKey, loadDemoData } from "../utils.js";
 
 import type {
   HabitsGroupWithHabits,
@@ -23,21 +23,6 @@ interface BackEndData {
 }
 
 interface AppProps extends BackEndData { }
-
-// Helper function to initialize data from LocalStorage if in demo mode
-function loadDemoData<T>(key: string, backendData: T, isDemo: boolean): T {
-  if (!isDemo) return backendData;
-  const stored = localStorage.getItem(key);
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch (e) {
-      console.error("Error parsing " + key, e);
-    }
-  }
-  localStorage.setItem(key, JSON.stringify(backendData));
-  return backendData;
-}
 
 function App({ habitsGroupList, habitsDoneDateList, isDemo = false }: AppProps) {
   // Habits Group Section

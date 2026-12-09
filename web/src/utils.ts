@@ -306,3 +306,24 @@ export function unixToMMMDD(unixSeconds: number): string {
 
     return `${month} ${date}`;
 }
+
+/**
+ * Loads saved demo data from localStorage and falls back to the backend data.
+ *
+ * @param key - The localStorage key for the demo data.
+ * @param backendData - The fallback data provided by the backend.
+ * @param isDemo - Whether to read from localStorage.
+ * @returns The saved demo data when available, or the backend data otherwise.
+ */
+export function loadDemoData<T>(key: string, backendData: T, isDemo: boolean): T {
+    if (!isDemo) return backendData;
+    const stored = localStorage.getItem(key);
+    if (stored) {
+        try {
+            return JSON.parse(stored);
+        } catch (e) {
+            console.error("Error parsing " + key, e);
+        }
+    }
+    return backendData;
+}
