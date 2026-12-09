@@ -612,20 +612,15 @@ func (h *DemoHandler) DemoCalendarPage(w http.ResponseWriter, r *http.Request) {
 		unsortedsGroupByDueDate[u.DueDate] = append(unsortedsGroupByDueDate[u.DueDate], u)
 	}
 
-	// Habits, still haven't implement it, even in not demo mode
-	habitsGroupByDueDate := make(map[string]any)
-
 	// Pass data to template
 	data := struct {
 		IsDemo               bool
 		DueDateTasksJSON     template.JS
 		DueDateUnsortedsJSON template.JS
-		DueDateHabitsJSON    template.JS
 	}{
 		IsDemo:               true,
 		DueDateTasksJSON:     template.JS(toJSON(tasksGroupByDueDate)),
 		DueDateUnsortedsJSON: template.JS(toJSON(unsortedsGroupByDueDate)),
-		DueDateHabitsJSON:    template.JS(toJSON(habitsGroupByDueDate)),
 	}
 
 	var body bytes.Buffer

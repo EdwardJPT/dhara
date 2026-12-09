@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { Signal, useComputed, useSignal, useSignalEffect } from "@preact/signals";
+import { Signal, useComputed, useSignal } from "@preact/signals";
 import { useMemo } from "preact/hooks";
 
 import { MonthBlock } from "./calendar.monthBlock";
@@ -10,13 +10,12 @@ import { ErrorMessage } from "../components/error_messages";
 
 import { monthNames } from "../constants";
 import { todayUserTimeZone } from "../utils";
-import { TasksWithProject, UnsortedTask, HabitDoneInfo } from "./types";
+import { TasksWithProject, UnsortedTask } from "./types";
 import { Project } from "../home/types";
 
 interface BackEndData {
   dueDatesTasksList: { [key: string]: TasksWithProject[] };
   dueDatesUnsortedsList: { [key: string]: UnsortedTask[] };
-  dueDatesHabitsList: { [key: string]: HabitDoneInfo[] };
   isDemo: boolean;
 }
 
@@ -27,21 +26,6 @@ const today = todayUserTimeZone();
 const unfinished = "unfinished";
 const all = "all";
 const completed = "completed";
-
-// Helper function to initialize data from LocalStorage if in demo mode
-function loadDemoData<T>(key: string, backendData: T, isDemo: boolean): T {
-  if (!isDemo) return backendData;
-  const stored = localStorage.getItem(key);
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch (e) {
-      console.error("Error parsing " + key, e);
-    }
-  }
-  localStorage.setItem(key, JSON.stringify(backendData));
-  return backendData;
-}
 
 // Helper function specifically for extracting and transforming Tasks & Projects
 function getDemoGroupedTasks(fallbackData: { [key: string]: TasksWithProject[] }): { [key: string]: TasksWithProject[] } {
@@ -132,7 +116,6 @@ function getDemoGroupedUnsorteds(
 function App({
   dueDatesTasksList,
   dueDatesUnsortedsList,
-  dueDatesHabitsList,
   isDemo = false,
 }: AppProps) {
   const tasksListSignal = useSignal(
@@ -142,14 +125,6 @@ function App({
   const unsortedsListSignal = useSignal(
     isDemo ? getDemoGroupedUnsorteds(dueDatesUnsortedsList) : dueDatesUnsortedsList
   );
-
-  const habitsListSignal = useSignal(loadDemoData("demo_dueDatesHabits", dueDatesHabitsList, isDemo));
-  useSignalEffect(() => {
-    const currentHabits = habitsListSignal.value;
-    if (isDemo) {
-      localStorage.setItem("demo_dueDatesHabits", JSON.stringify(currentHabits));
-    }
-  });
 
   const showMode = useSignal<ShowMode>(all);
   const taskEvents = useComputed(() => groupCalendarEvents(
@@ -504,7 +479,6 @@ render(
   <App
     dueDatesTasksList={dataWindow.dueDatesTasksList}
     dueDatesUnsortedsList={dataWindow.dueDatesUnsortedsList}
-    dueDatesHabitsList={dataWindow.dueDatesHabitsList}
     isDemo={dataWindow.isDemo || false}
   />,
   document.getElementById("calendar")!

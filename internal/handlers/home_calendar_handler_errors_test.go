@@ -29,7 +29,7 @@ func TestHomeAndCalendarQueryErrors(t *testing.T) {
 		{name: "empty calendar", page: "calendar", status: 200, message: "<title>Calendar | Dhara</title>"},
 		{name: "calendar tasks failure", page: "calendar", setupSQL: "DROP TABLE tasks", status: 500, message: "Failed to load your calendar tasks"},
 		{name: "calendar unsorted failure", page: "calendar", setupSQL: "DROP TABLE unsorted", status: 500, message: "Failed to load your calendar's unsorted tasks"},
-		{name: "calendar habits failure", page: "calendar", setupSQL: "DROP TABLE habits_done_date", status: 500, message: "Failed to load your calendar habits"},
+		{name: "calendar without habit check-ins", page: "calendar", setupSQL: "DROP TABLE habits_done_date", status: 200, message: "<title>Calendar | Dhara</title>"},
 		{name: "calendar template failure", page: "calendar", brokenTemplate: true, status: 500, message: "There's a problem in the server."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
